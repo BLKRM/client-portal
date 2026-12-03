@@ -19,6 +19,7 @@ use BLKRM\Portal\Data\Files;
 use BLKRM\Portal\Portal\Router;
 use BLKRM\Portal\Storage\Crypto;
 use BLKRM\Portal\Storage\KeyProvider;
+use BLKRM\Portal\Storage\Backends;
 use BLKRM\Portal\Storage\StorageAdapter;
 
 defined( 'ABSPATH' ) || exit;
@@ -31,17 +32,18 @@ final class DownloadService {
 	/**
 	 * Storage backend.
 	 *
-	 * @var StorageAdapter
+	 * @var StorageAdapter|null
 	 */
 	private $storage;
 
 	/**
 	 * Constructor.
 	 *
-	 * @param StorageAdapter|null $storage Backend.
+	 * @param StorageAdapter|null $storage Force one backend (tests); by default
+	 *                                     each version is read from its own backend.
 	 */
 	public function __construct( ?StorageAdapter $storage = null ) {
-		$this->storage = $storage ? $storage : UploadService::default_storage();
+		$this->storage = $storage ? $storage : UploadService::forced_storage();
 	}
 
 	/**
@@ -123,9 +125,11 @@ final class DownloadService {
 	 * @param int      $start       First byte.
 	 * @param int      $end         Last byte (inclusive).
 	 * @param callable $write       Receives string pieces.
+	 * @param string   $backend     Backend holding the object.
 	 */
-	public function stream_range( $storage_key, $start, $end, callable $write ) {
-		$header = $this->storage->read( $storage_key, 0, Crypto::HEADER_LEN );
+	public function stream_range( $storage_key, $start, $end, callable $write, $backend = Backends::LOCAL ) {
+		$store  = $this->storage ? $this->storage : Backends::get( $backend );
+		$header = $store->read( $storage_key, 0, Crypto::HEADER_LEN );
 		$h      = Crypto::parse_header( $header );
 		$key    = KeyProvider::file_key( $storage_key );
 		$cs     = $h['chunk_size'];
@@ -133,7 +137,7 @@ final class DownloadService {
 		$last   = intdiv( $end, $cs );
 		for ( $i = $first; $i <= $last; $i++ ) {
 			$plain_len = Crypto::chunk_plain_len( $i, $h['size'], $cs );
-			$sealed    = $this->storage->read( $storage_key, Crypto::chunk_offset( $i, $cs ), $plain_len + Crypto::TAG_LEN );
+			$sealed    = $store->read( $storage_key, Crypto::chunk_offset( $i, $cs ), $plain_len + Crypto::TAG_LEN );
 			$plain     = Crypto::decrypt_chunk( $key, $header, $i, $sealed );
 			$from      = ( $i === $first ) ? $start - $i * $cs : 0;
 			$to        = ( $i === $last ) ? $end - $i * $cs : $plain_len - 1;
@@ -220,7 +224,8 @@ final class DownloadService {
 					if ( connection_aborted() ) {
 						exit;
 					}
-				}
+				},
+				isset( $version->backend ) ? (string) $version->backend : Backends::LOCAL
 			);
 		} catch ( \Exception $e ) {
 			// Headers are already sent; the truncated body signals failure to the client.

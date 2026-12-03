@@ -1,8 +1,8 @@
 <?php
 /**
- * Storage backend contract. LocalPrivateAdapter ships first; an
- * S3-compatible adapter (Cloudflare R2 / S3 multipart) can implement the
- * same methods later without touching the portal UI or REST API.
+ * Storage backend contract, implemented by LocalPrivateAdapter (site disk)
+ * and R2Adapter (Cloudflare R2). The portal UI and REST API don't know
+ * which one holds a file; each file version records its backend.
  *
  * Objects are opaque encrypted blobs addressed by a random key.
  *
@@ -14,6 +14,17 @@ namespace BLKRM\Portal\Storage;
 defined( 'ABSPATH' ) || exit;
 
 interface StorageAdapter {
+
+	/**
+	 * Prepare a new upload session. Returns backend state to keep with the
+	 * session (R2: the multipart UploadId; local: '').
+	 *
+	 * @param string $upload_id Upload session ID.
+	 * @param string $key       Destination object key.
+	 * @param string $header    Object header.
+	 * @return string
+	 */
+	public function begin_upload( $upload_id, $key, $header );
 
 	/**
 	 * Store one encrypted part of an in-progress upload.

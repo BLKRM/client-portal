@@ -128,6 +128,7 @@ CREATE TABLE {$versions} (
   file_id bigint(20) unsigned NOT NULL,
   version int(11) unsigned NOT NULL DEFAULT 1,
   storage_key varchar(64) NOT NULL DEFAULT '',
+  backend varchar(20) NOT NULL DEFAULT 'local',
   size bigint(20) unsigned NOT NULL DEFAULT 0,
   stored_size bigint(20) unsigned NOT NULL DEFAULT 0,
   mime varchar(127) NOT NULL DEFAULT '',
@@ -135,7 +136,8 @@ CREATE TABLE {$versions} (
   uploaded_by bigint(20) unsigned NOT NULL DEFAULT 0,
   created_at datetime NOT NULL,
   PRIMARY KEY  (id),
-  KEY file_id (file_id)
+  KEY file_id (file_id),
+  KEY backend (backend)
 ) {$c};
 CREATE TABLE {$uploads} (
   id char(32) NOT NULL,
@@ -151,6 +153,8 @@ CREATE TABLE {$uploads} (
   total_chunks int(11) unsigned NOT NULL DEFAULT 0,
   header_hex varchar(128) NOT NULL DEFAULT '',
   storage_key varchar(64) NOT NULL DEFAULT '',
+  backend varchar(20) NOT NULL DEFAULT 'local',
+  remote_id varchar(255) NOT NULL DEFAULT '',
   status varchar(20) NOT NULL DEFAULT 'open',
   created_at datetime NOT NULL,
   expires_at datetime NOT NULL,

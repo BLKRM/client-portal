@@ -29,7 +29,7 @@ final class Files {
 		$v = Schema::table( 'file_versions' );
 		return $wpdb->get_row( // phpcs:ignore
 			$wpdb->prepare(
-				"SELECT f.*, v.version, v.size, v.mime, v.storage_key, v.uploaded_by, v.created_at AS version_created_at FROM {$f} f LEFT JOIN {$v} v ON v.id = f.current_version_id WHERE f.id = %d AND f.deleted_at IS NULL", // phpcs:ignore
+				"SELECT f.*, v.version, v.size, v.mime, v.storage_key, v.backend, v.uploaded_by, v.created_at AS version_created_at FROM {$f} f LEFT JOIN {$v} v ON v.id = f.current_version_id WHERE f.id = %d AND f.deleted_at IS NULL", // phpcs:ignore
 				$id
 			)
 		);
@@ -126,6 +126,7 @@ final class Files {
 				'file_id'     => $file_id,
 				'version'     => $version,
 				'storage_key' => (string) $data['storage_key'],
+				'backend'     => (string) ( $data['backend'] ?? 'local' ),
 				'size'        => (int) $data['size'],
 				'stored_size' => (int) $data['stored_size'],
 				'mime'        => (string) $data['mime'],

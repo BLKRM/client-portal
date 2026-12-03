@@ -42,6 +42,8 @@ final class Diagnostics {
 					: __( 'Missing. Deactivate and reactivate the plugin to generate one.', 'blkrm-portal' ) ),
 		);
 
+		$checks[] = self::r2_check();
+
 		$adapter  = new LocalPrivateAdapter();
 		$base     = $adapter->base();
 		$writable = '' !== $base && is_dir( $base ) && is_writable( $base );
@@ -92,6 +94,53 @@ final class Diagnostics {
 	}
 
 	/**
+	 * Cloud storage status.
+	 *
+	 * @return array{label:string,status:string,detail:string}
+	 */
+	private static function r2_check() {
+		$label = __( 'Cloud storage (Cloudflare R2)', 'blkrm-portal' );
+		if ( ! R2Client::is_configured() ) {
+			return array(
+				'label'  => $label,
+				'status' => 'warn',
+				'detail' => __( 'Not set up: files are stored on this site.', 'blkrm-portal' ),
+			);
+		}
+		$test = Backends::last_test();
+		if ( ! $test ) {
+			return array(
+				'label'  => $label,
+				'status' => 'warn',
+				'detail' => __( 'Keys found in wp-config.php. Run the connection test.', 'blkrm-portal' ),
+			);
+		}
+		if ( empty( $test['ok'] ) ) {
+			return array(
+				'label'  => $label,
+				'status' => 'fail',
+				'detail' => __( 'The last connection test failed. New uploads stay on this site.', 'blkrm-portal' ),
+			);
+		}
+		$left = Migration::remaining();
+		if ( Backends::R2 !== Backends::for_new_uploads() ) {
+			return array(
+				'label'  => $label,
+				'status' => 'warn',
+				'detail' => __( 'Connected, but new uploads still go to this site. Switch them to R2 above.', 'blkrm-portal' ),
+			);
+		}
+		return array(
+			'label'  => $label,
+			'status' => $left['count'] > 0 ? 'warn' : 'ok',
+			'detail' => $left['count'] > 0
+				/* translators: %d: number of file versions */
+				? sprintf( __( 'New uploads go to R2. %d older file versions are still on this site: use "Move files to R2".', 'blkrm-portal' ), $left['count'] )
+				: __( 'New uploads go to R2 and no files remain on this site.', 'blkrm-portal' ),
+		);
+	}
+
+	/**
 	 * Write a canary into storage and try to fetch it over HTTP.
 	 *
 	 * @param string $base Storage base dir.
@@ -114,7 +163,7 @@ final class Diagnostics {
 			return array(
 				'label'  => $label,
 				'status' => 'warn',
-				'detail' => __( 'No: this host serves files from the storage folder (deny rules are ignored). Stored files remain encrypted with random names, so this is acceptable, but consider BLKRM_PORTAL_STORAGE_DIR outside the web root or the cloud storage adapter.', 'blkrm-portal' ),
+				'detail' => __( 'No: this host serves files from the storage folder (deny rules are ignored). Stored files remain encrypted with random names, so this is acceptable, but move files to Cloudflare R2 (section above) to keep them off the public site entirely.', 'blkrm-portal' ),
 			);
 		}
 		return array(

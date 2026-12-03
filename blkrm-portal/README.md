@@ -44,8 +44,37 @@ feedback come in Phases 1–4.
    those files.)
 4. Optional: `define( 'BLKRM_PORTAL_STORAGE_DIR', '/path/outside/webroot' );`
 5. Open *BLKRM Portal → Settings + Storage* and click **Run web-access test**.
-6. *BLKRM Portal → Clients*: add a client, then add their people.
+6. **Recommended: Cloudflare R2.** Keeps files in a private bucket instead of the
+   site's disk. See *Cloudflare R2* below.
+7. *BLKRM Portal → Clients*: add a client, then add their people.
    *Projects*: add a project. Visit `/portal/`.
+
+### Cloudflare R2
+
+1. In Cloudflare, create a private bucket and an **Account API token** with
+   *Object Read & Write* on that bucket only. Save the Access Key ID and Secret
+   Access Key in your password manager (Cloudflare shows the secret once).
+2. Add to `wp-config.php` (on WordPress.com, over SSH with `wp config set`; see
+   below so keys never land in shell history):
+   ```php
+   define( 'BLKRM_PORTAL_R2_ACCOUNT_ID', '<cloudflare account id>' );
+   define( 'BLKRM_PORTAL_R2_BUCKET', '<bucket>' );
+   define( 'BLKRM_PORTAL_R2_ACCESS_KEY_ID', '<access key id>' );
+   define( 'BLKRM_PORTAL_R2_SECRET_ACCESS_KEY', '<secret access key>' );
+   ```
+   ```bash
+   read -rsp "Secret: " V && wp config set BLKRM_PORTAL_R2_SECRET_ACCESS_KEY "$V" --type=constant --quiet; unset V; echo
+   ```
+3. *Settings + Storage → Test R2 connection*. It writes, reads back, deletes a
+   test file, checks multipart uploads, and confirms the bucket refuses requests
+   without valid keys.
+4. Switch **New uploads go to → Cloudflare R2**.
+5. Click **Move files to R2** to copy older files across (verified, then the
+   site copy is removed).
+
+R2 holds the same encrypted bytes as local storage: the encryption key never
+leaves the site, so R2 (and anyone with the R2 keys alone) can't read files.
+Each file version remembers where it lives, so local and R2 files work side by side.
 
 ### Fonts
 The portal loads Proxima Nova from the BLKRM Adobe Fonts kit (`agr6dga`). Make sure the
@@ -57,12 +86,17 @@ site's domain is listed in that kit's settings. Until it is, the portal falls ba
 |---|---|---|
 | `BLKRM_PORTAL_ENCRYPTION_KEY` | (DB option) | Master key (`base64:` + 32 bytes) |
 | `BLKRM_PORTAL_STORAGE_DIR` | auto | Private storage folder |
-| `BLKRM_PORTAL_DELETE_DATA` | false | When `true`, uninstall deletes tables and files |
+| `BLKRM_PORTAL_R2_ACCOUNT_ID` | — | Cloudflare account ID |
+| `BLKRM_PORTAL_R2_BUCKET` | — | R2 bucket name |
+| `BLKRM_PORTAL_R2_ACCESS_KEY_ID` | — | R2 API token access key ID |
+| `BLKRM_PORTAL_R2_SECRET_ACCESS_KEY` | — | R2 API token secret |
+| `BLKRM_PORTAL_R2_ENDPOINT` | `https://<account>.r2.cloudflarestorage.com` | Override (EU jurisdiction, testing) |
+| `BLKRM_PORTAL_DELETE_DATA` | false | When `true`, uninstall deletes tables and local files (never R2) |
 | `blkrm_portal_max_upload_bytes` | 2 GB | Largest file |
 | `blkrm_portal_chunk_bytes` | 8 MB | Upload chunk size (auto-reduced to fit `post_max_size`) |
 | `blkrm_portal_download_ttl` | Settings (24 h) | Download link lifetime in seconds |
 | `blkrm_portal_allowed_file_types` | see `FileTypes` | Extension → MIME allow-list |
-| `blkrm_portal_storage_adapter` | local | Swap in an R2/S3 adapter later |
+| `blkrm_portal_storage_adapter` | per file | Force one adapter for all files (tests) |
 | `blkrm_portal_font_css` | Adobe kit URL | Font stylesheet ('' to disable) |
 
 ## REST API (`/wp-json/blkrm/v1/`)

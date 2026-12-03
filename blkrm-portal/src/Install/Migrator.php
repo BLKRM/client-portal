@@ -30,6 +30,7 @@ final class Migrator {
 			1 => array( __CLASS__, 'migrate_1' ),
 			2 => array( __CLASS__, 'migrate_2' ),
 			3 => array( __CLASS__, 'migrate_3' ),
+			4 => array( __CLASS__, 'migrate_4' ),
 		);
 	}
 
@@ -82,6 +83,15 @@ final class Migrator {
 	 * 0.1.3: projects can have several types (wider column).
 	 */
 	public static function migrate_3() {
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		dbDelta( Schema::v1() );
+	}
+
+	/**
+	 * 0.2.0: each file version and upload records its storage backend
+	 * (local disk or Cloudflare R2). Existing rows default to local.
+	 */
+	public static function migrate_4() {
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		dbDelta( Schema::v1() );
 	}

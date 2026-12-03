@@ -28,3 +28,13 @@ php tests/smoke/e2e.php http://127.0.0.1:8899 <project_in_org_A> <project_in_org
 ```
 
 Run it against staging, never production: it creates files and test sessions.
+
+## Same tests against R2 storage
+
+Any S3-compatible server works as a stand-in for Cloudflare R2. For 0.2.0 we used
+`moto` with signature checking on (`INITIAL_NO_AUTH_ACTION_COUNT`), an IAM key,
+and `BLKRM_PORTAL_R2_ENDPOINT` pointing at it. Then:
+
+1. *Settings + Storage → Test R2 connection* (all five steps pass).
+2. *Move files to R2*: every version moved, then re-downloaded byte-identical.
+3. Switch new uploads to R2 and run `e2e.php` again: all checks pass.

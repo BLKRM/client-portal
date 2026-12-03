@@ -278,7 +278,9 @@ Plugin: [`blkrm-portal/`](../blkrm-portal/) (see its README for install + settin
 - [x] Download links last 24 h by default, 48 h option (was 15 min). Shipped in plugin 0.1.3.
 - [ ] Confirm budget ranges for the request form.
 - [x] Phase 0 spike result: **no**. WordPress.com storage is inside the web root and served. → R2 moved to the start of Phase 1.
-- [ ] Create the R2 bucket + API token (Cloudflare) before Phase 1 starts.
+- [x] Create the R2 buckets (`blkrm-portal-staging`, `blkrm-portal-production`, private, Eastern North America) and one bucket-scoped API token each; keys saved in Bitwarden.
+- [x] R2 storage built (plugin 0.2.0): adapter, connection test, per-file backend, Move files to R2.
+- [ ] Add the staging R2 keys to staging wp-config, test, switch, move; then production.
 - [x] Client login URL: `/portal/login/{client-slug}` (keeps `/portal/projects` etc. free for app routes).
 - [ ] Add the portal domain to the Adobe Fonts kit (`agr6dga`) so Proxima Nova loads.
 - [ ] Put `BLKRM_PORTAL_ENCRYPTION_KEY` in wp-config.php on production before the first upload.

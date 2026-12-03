@@ -25,7 +25,7 @@ use BLKRM\Portal\Data\Projects;
 use BLKRM\Portal\Install\Schema;
 use BLKRM\Portal\Storage\Crypto;
 use BLKRM\Portal\Storage\KeyProvider;
-use BLKRM\Portal\Storage\LocalPrivateAdapter;
+use BLKRM\Portal\Storage\Backends;
 use BLKRM\Portal\Storage\StorageAdapter;
 
 defined( 'ABSPATH' ) || exit;
@@ -42,27 +42,38 @@ final class UploadService {
 	/**
 	 * Storage backend.
 	 *
-	 * @var StorageAdapter
+	 * @var StorageAdapter|null
 	 */
 	private $storage;
 
 	/**
 	 * Constructor.
 	 *
-	 * @param StorageAdapter|null $storage Backend (local private by default).
+	 * @param StorageAdapter|null $storage Force one backend for every session (tests);
+	 *                                     by default each session uses the backend it started on.
 	 */
 	public function __construct( ?StorageAdapter $storage = null ) {
-		$this->storage = $storage ? $storage : self::default_storage();
+		$this->storage = $storage ? $storage : self::forced_storage();
 	}
 
 	/**
-	 * Default storage backend (filterable for a future R2/S3 adapter).
+	 * Adapter forced through the blkrm_portal_storage_adapter filter, if any.
 	 *
+	 * @return StorageAdapter|null
+	 */
+	public static function forced_storage() {
+		$adapter = apply_filters( 'blkrm_portal_storage_adapter', null );
+		return $adapter instanceof StorageAdapter ? $adapter : null;
+	}
+
+	/**
+	 * Adapter for a backend name (or the forced one).
+	 *
+	 * @param string $backend Backend name.
 	 * @return StorageAdapter
 	 */
-	public static function default_storage() {
-		$adapter = apply_filters( 'blkrm_portal_storage_adapter', null );
-		return $adapter instanceof StorageAdapter ? $adapter : new LocalPrivateAdapter();
+	private function store( $backend ) {
+		return $this->storage ? $this->storage : Backends::get( (string) $backend );
 	}
 
 	/**
@@ -136,6 +147,7 @@ final class UploadService {
 		$header = Crypto::make_header( $chunk, $size );
 		$total  = Crypto::chunk_count( $size, $chunk );
 		$now    = time();
+		$backend = $this->storage ? Backends::LOCAL : Backends::for_new_uploads();
 
 		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			Schema::table( 'uploads' ),
@@ -153,11 +165,23 @@ final class UploadService {
 				'total_chunks' => $total,
 				'header_hex'   => bin2hex( $header ),
 				'storage_key'  => $key,
+				'backend'      => $backend,
 				'status'       => 'open',
 				'created_at'   => gmdate( 'Y-m-d H:i:s', $now ),
 				'expires_at'   => gmdate( 'Y-m-d H:i:s', $now + self::SESSION_TTL ),
 			)
 		);
+
+		try {
+			$remote = (string) $this->store( $backend )->begin_upload( $id, $key, $header );
+		} catch ( \Exception $e ) {
+			$wpdb->delete( Schema::table( 'uploads' ), array( 'id' => $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			error_log( 'BLKRM Portal upload start failed: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			return new \WP_Error( 'blkrm_storage', __( 'File storage is unavailable right now. Please try again in a few minutes.', 'blkrm-portal' ), array( 'status' => 503 ) );
+		}
+		if ( '' !== $remote ) {
+			$wpdb->update( Schema::table( 'uploads' ), array( 'remote_id' => $remote ), array( 'id' => $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
 
 		return array(
 			'upload_id'    => $id,
@@ -204,10 +228,17 @@ final class UploadService {
 
 		$header = hex2bin( $session->header_hex );
 		$sealed = Crypto::encrypt_chunk( KeyProvider::file_key( $session->storage_key ), $header, $index, $bytes );
-		$this->storage->store_part( $upload_id, $index, $sealed );
+		$store  = $this->store( $session->backend );
+		try {
+			$store->store_part( $upload_id, $index, $sealed );
+			$count = count( $store->received_parts( $upload_id ) );
+		} catch ( \Exception $e ) {
+			error_log( 'BLKRM Portal chunk store failed: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			return new \WP_Error( 'blkrm_storage', __( 'This part couldn\'t be saved. Retrying should fix it.', 'blkrm-portal' ), array( 'status' => 503 ) );
+		}
 
 		return array(
-			'received_count' => count( $this->storage->received_parts( $upload_id ) ),
+			'received_count' => $count,
 			'total_chunks'   => (int) $session->total_chunks,
 		);
 	}
@@ -228,7 +259,7 @@ final class UploadService {
 			'upload_id'    => $upload_id,
 			'chunk_size'   => (int) $session->chunk_size,
 			'total_chunks' => (int) $session->total_chunks,
-			'received'     => $this->storage->received_parts( $upload_id ),
+			'received'     => $this->store( $session->backend )->received_parts( $upload_id ),
 		);
 	}
 
@@ -247,7 +278,8 @@ final class UploadService {
 			return $session;
 		}
 		$total    = (int) $session->total_chunks;
-		$received = $this->storage->received_parts( $upload_id );
+		$store    = $this->store( $session->backend );
+		$received = $store->received_parts( $upload_id );
 		if ( range( 0, $total - 1 ) !== $received ) {
 			return new \WP_Error(
 				'blkrm_incomplete',
@@ -266,13 +298,13 @@ final class UploadService {
 		}
 
 		try {
-			$stored = $this->storage->finalize( $upload_id, $total, hex2bin( $session->header_hex ), $session->storage_key );
+			$stored = $store->finalize( $upload_id, $total, hex2bin( $session->header_hex ), $session->storage_key );
 		} catch ( \Exception $e ) {
 			$wpdb->update( Schema::table( 'uploads' ), array( 'status' => 'open' ), array( 'id' => $upload_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			return new \WP_Error( 'blkrm_finalize', __( 'The file couldn\'t be saved. Please try again.', 'blkrm-portal' ), array( 'status' => 500 ) );
 		}
 		if ( Crypto::stored_size( (int) $session->size, (int) $session->chunk_size ) !== $stored ) {
-			$this->storage->delete( $session->storage_key );
+			$store->delete( $session->storage_key );
 			$wpdb->update( Schema::table( 'uploads' ), array( 'status' => 'open' ), array( 'id' => $upload_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			return new \WP_Error( 'blkrm_finalize_size', __( 'The saved file has the wrong size. Please try again.', 'blkrm-portal' ), array( 'status' => 500 ) );
 		}
@@ -285,6 +317,7 @@ final class UploadService {
 				'name'        => $session->name,
 				'file_id'     => (int) $session->file_id,
 				'storage_key' => $session->storage_key,
+				'backend'     => (string) $session->backend,
 				'size'        => (int) $session->size,
 				'stored_size' => $stored,
 				'mime'        => $session->mime,
@@ -294,7 +327,11 @@ final class UploadService {
 		);
 
 		$wpdb->update( Schema::table( 'uploads' ), array( 'status' => 'complete', 'file_id' => $result['file_id'] ), array( 'id' => $upload_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$this->storage->discard_upload( $upload_id );
+		try {
+			$store->discard_upload( $upload_id );
+		} catch ( \Exception $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
+			// Leftover temporary parts are cleaned up later.
+		}
 
 		AuditLog::record(
 			'file_uploaded',
@@ -331,7 +368,11 @@ final class UploadService {
 		if ( is_wp_error( $session ) ) {
 			return $session;
 		}
-		$this->storage->discard_upload( $upload_id );
+		try {
+			$this->store( $session->backend )->discard_upload( $upload_id );
+		} catch ( \Exception $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
+			// The cleanup job retries; R2 also expires abandoned uploads after 7 days.
+		}
 		$wpdb->update( Schema::table( 'uploads' ), array( 'status' => 'cancelled' ), array( 'id' => $upload_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		return true;
 	}
@@ -372,12 +413,13 @@ final class UploadService {
 	public static function cleanup_expired() {
 		global $wpdb;
 		$t       = Schema::table( 'uploads' );
-		$storage = self::default_storage();
+		$forced  = self::forced_storage();
 		$now     = gmdate( 'Y-m-d H:i:s' );
-		$stale   = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$t} WHERE status IN ('open','finalizing','cancelled') AND expires_at < %s", $now ) ); // phpcs:ignore
-		foreach ( $stale as $id ) {
+		$stale   = $wpdb->get_results( $wpdb->prepare( "SELECT id, backend FROM {$t} WHERE status IN ('open','finalizing','cancelled') AND expires_at < %s", $now ) ); // phpcs:ignore
+		foreach ( $stale as $row ) {
+			$id = $row->id;
 			try {
-				$storage->discard_upload( $id );
+				( $forced ? $forced : Backends::get( $row->backend ) )->discard_upload( $id );
 			} catch ( \Exception $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
 				// Invalid ID or storage hiccup: still drop the row below.
 			}

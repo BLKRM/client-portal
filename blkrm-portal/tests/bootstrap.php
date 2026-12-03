@@ -96,3 +96,6 @@ spl_autoload_register(
 function sanitize_key( $k ) {
 	return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $k ) );
 }
+function wp_parse_url( $url, $component = -1 ) {
+	return parse_url( $url, $component ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
+}

@@ -239,6 +239,14 @@ class LocalPrivateAdapter implements StorageAdapter {
 	/**
 	 * {@inheritDoc}
 	 */
+	public function begin_upload( $upload_id, $key, $header ) {
+		self::assert_id( $upload_id );
+		return '';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
 	public function store_part( $upload_id, $index, $bytes ) {
 		$dir = $this->parts_dir( $upload_id );
 		if ( ! is_dir( $dir ) && ! wp_mkdir_p( $dir ) ) {

@@ -4,7 +4,7 @@ Tags: client portal, project management, file sharing, approvals
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.1.3
+Stable tag: 0.2.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -31,6 +31,12 @@ Forked from WP Agency Hub by Seth Shoultes (GPL-2.0-or-later).
 4. Add clients, people and projects.
 
 == Changelog ==
+
+= 0.2.0 =
+* Cloudflare R2 storage: private bucket, keys in wp-config.php, files stay encrypted by the portal before they leave the site.
+* Settings + Storage: Test R2 connection, choose where new uploads go, and Move files to R2 (verified copy, then the site copy is removed).
+* Each file version remembers where it is stored, so site and R2 files work side by side.
+* Storage check shows R2 status.
 
 = 0.1.3 =
 * Projects can have several types; new list (Brand + Strategy, Strategic Design, Digital, Digital Illustration + Art, Creative Development + Consulting).
