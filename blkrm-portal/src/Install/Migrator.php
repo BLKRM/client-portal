@@ -31,6 +31,7 @@ final class Migrator {
 			2 => array( __CLASS__, 'migrate_2' ),
 			3 => array( __CLASS__, 'migrate_3' ),
 			4 => array( __CLASS__, 'migrate_4' ),
+			5 => array( __CLASS__, 'migrate_5' ),
 		);
 	}
 
@@ -92,6 +93,15 @@ final class Migrator {
 	 * (local disk or Cloudflare R2). Existing rows default to local.
 	 */
 	public static function migrate_4() {
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		dbDelta( Schema::v1() );
+	}
+
+	/**
+	 * 0.2.1: R2 multipart UploadIds are longer than 255 characters (343
+	 * seen in practice), so the uploads.remote_id column is widened.
+	 */
+	public static function migrate_5() {
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		dbDelta( Schema::v1() );
 	}

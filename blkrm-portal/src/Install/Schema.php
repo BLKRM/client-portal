@@ -154,7 +154,7 @@ CREATE TABLE {$uploads} (
   header_hex varchar(128) NOT NULL DEFAULT '',
   storage_key varchar(64) NOT NULL DEFAULT '',
   backend varchar(20) NOT NULL DEFAULT 'local',
-  remote_id varchar(255) NOT NULL DEFAULT '',
+  remote_id varchar(1024) NOT NULL DEFAULT '',
   status varchar(20) NOT NULL DEFAULT 'open',
   created_at datetime NOT NULL,
   expires_at datetime NOT NULL,
