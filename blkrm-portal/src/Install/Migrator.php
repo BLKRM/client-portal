@@ -32,6 +32,7 @@ final class Migrator {
 			3 => array( __CLASS__, 'migrate_3' ),
 			4 => array( __CLASS__, 'migrate_4' ),
 			5 => array( __CLASS__, 'migrate_5' ),
+			6 => array( __CLASS__, 'migrate_6' ),
 		);
 	}
 
@@ -98,10 +99,19 @@ final class Migrator {
 	}
 
 	/**
+	 * 0.2.1: R2 multipart UploadIds are longer than 255 characters (343
+	 * seen in practice), so the uploads.remote_id column is widened.
+	 */
+	public static function migrate_5() {
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		dbDelta( Schema::v1() );
+	}
+
+	/**
 	 * 0.3.0: Projects board. Phase dates per stage (Timeline), Scope + Brief
 	 * approvals (the gate out of Scope + Brief), and a scope-of-work field.
 	 */
-	public static function migrate_5() {
+	public static function migrate_6() {
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		dbDelta( Schema::v1() );
 	}

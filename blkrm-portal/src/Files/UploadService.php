@@ -180,7 +180,17 @@ final class UploadService {
 			return new \WP_Error( 'blkrm_storage', __( 'File storage is unavailable right now. Please try again in a few minutes.', 'blkrm-portal' ), array( 'status' => 503 ) );
 		}
 		if ( '' !== $remote ) {
-			$wpdb->update( Schema::table( 'uploads' ), array( 'remote_id' => $remote ), array( 'id' => $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$saved = $wpdb->update( Schema::table( 'uploads' ), array( 'remote_id' => $remote ), array( 'id' => $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			if ( false === $saved ) {
+				// Without the remote ID no part can be stored: stop now with a
+				// clear log line rather than failing on every chunk.
+				error_log( 'BLKRM Portal upload start failed: could not save the storage upload ID (' . strlen( $remote ) . ' characters): ' . $wpdb->last_error ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				// The open upload on R2 can't be cancelled from here (its ID is the
+				// value that failed to save); R2 aborts unfinished multipart uploads
+				// itself after its abort period.
+				$wpdb->delete( Schema::table( 'uploads' ), array( 'id' => $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				return new \WP_Error( 'blkrm_storage', __( 'File storage is unavailable right now. Please try again in a few minutes.', 'blkrm-portal' ), array( 'status' => 503 ) );
+			}
 		}
 
 		return array(

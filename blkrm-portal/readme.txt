@@ -41,7 +41,10 @@ Forked from WP Agency Hub by Seth Shoultes (GPL-2.0-or-later).
 * Project page tabs: Overview, Timeline, To-dos, Files, Feedback, Messages, Activity.
 * Timeline: phase bars, milestone diamonds and a today line. Staff manage milestones and phase dates in the portal.
 * Projects in WP Admin gain a Lead and a Scope of work field.
-* Database update 5 (phase dates, approvals, scope of work). Runs automatically.
+* Database update 6 (phase dates, approvals, scope of work). Runs automatically.
+
+= 0.2.1 =
+* Fix: uploads to Cloudflare R2 failed with "This part couldn't be saved". R2's upload IDs are longer than the database column allowed; the column is widened and the upload now stops with a clear error if the ID can't be saved.
 
 = 0.2.0 =
 * Cloudflare R2 storage: private bucket, keys in wp-config.php, files stay encrypted by the portal before they leave the site.
