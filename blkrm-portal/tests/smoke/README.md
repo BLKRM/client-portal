@@ -1,6 +1,6 @@
 # End-to-end smoke test
 
-`e2e.php` drives a running WordPress site over HTTP (34 checks, or 69 with the Projects board checks):
+`e2e.php` drives a running WordPress site over HTTP (34 checks, or 68 with the Projects board checks):
 
 - login and the generic error message
 - project isolation between clients, and staff access
@@ -12,7 +12,7 @@
 - cross-client upload, missing nonce
 - logout, and the logout CSRF guard
 - with a third project ID: the Projects board (client read-only, staff drag), the Scope + Brief
-  gate (owner approves, member can't, other client gets 404, change requests need a note, staff
+  gate (owner and team members can approve, other client gets 404, change requests need a note, staff
   on-behalf), milestones, phase dates and the Board/Grid preference
 
 ## Setup used for Phase 0

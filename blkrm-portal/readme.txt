@@ -4,7 +4,7 @@ Tags: client portal, project management, file sharing, approvals
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.3.0
+Stable tag: 0.3.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,6 +33,9 @@ Forked from WP Agency Hub by Seth Shoultes (GPL-2.0-or-later).
 4. Add clients, people and projects.
 
 == Changelog ==
+
+= 0.3.1 =
+* Anyone on the client's team can approve the scope of work and the creative brief, not only the account owner. The history shows who approved.
 
 = 0.3.0 =
 * Projects: Board view (one column per stage) and Grid view (sortable); the choice is remembered per person. Filters for type, client, stage and lead.

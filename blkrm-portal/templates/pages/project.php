@@ -28,8 +28,6 @@ $org       = Orgs::get( (int) $project->org_id );
 $kinds     = Approvals::gate_kinds();
 $statuses  = Approvals::statuses();
 $approvals = $ctx['approvals'];
-$owners    = array_values( array_filter( $ctx['members'], static function ( $m ) { return Orgs::ROLE_OWNER === $m->org_role; } ) );
-$owner     = $owners ? $owners[0]->display_name : '';
 $waiting   = array_filter( $approvals, static function ( $a ) { return $a && Approvals::IN_REVIEW === $a->status; } );
 $tl        = $ctx['timeline'];
 $admin_url = admin_url( 'admin.php?page=blkrm-portal-projects&project=' . $pid );
@@ -112,9 +110,6 @@ $decide = static function ( $a ) use ( $is_staff ) {
 				<?php
 				if ( $ctx['can_approve'] && ! $is_staff ) {
 					esc_html_e( 'is ready for your approval. Read it under Overview, then approve or ask for changes.', 'blkrm-portal' );
-				} elseif ( $owner ) {
-					/* translators: %s: client owner's name */
-					echo esc_html( sprintf( __( 'is waiting for %s to approve.', 'blkrm-portal' ), $owner ) );
 				} else {
 					esc_html_e( 'is waiting for the client’s approval.', 'blkrm-portal' );
 				}

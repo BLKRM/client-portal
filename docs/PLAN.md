@@ -119,7 +119,7 @@ and rework it. Do not build directly on top of it as-is.
 | **BLKRM Admin** (WP admin) | Everything, including settings, branding, storage and staff |
 | **BLKRM Staff** (`blkrm_staff`) | Manage assigned or all orgs and projects; files, to-dos, approvals, requests |
 | **Client Owner** | View org projects; manage org users (up to the seat limit); submit requests; approve |
-| **Client Member** | View org projects; upload; comment; complete own to-dos; submit requests |
+| **Client Member** | View org projects; upload; comment; complete own to-dos; submit requests; approve (often the client's project lead) |
 
 All data access is scoped by **organization**, checked in a single permission service used by every
 REST route and portal page.
@@ -281,8 +281,8 @@ Plugin: [`blkrm-portal/`](../blkrm-portal/) (see its README for install + settin
 - [x] Create the R2 buckets (`blkrm-portal-staging`, `blkrm-portal-production`, private, Eastern North America) and one bucket-scoped API token each; keys saved in Bitwarden.
 - [x] R2 storage built (plugin 0.2.0): adapter, connection test, per-file backend, Move files to R2.
 - [x] Projects built (plugin 0.3.0): Board / Grid, Scope + Brief gate, project tabs, Timeline, milestones, activity.
-- [ ] Review 0.3.0 on staging: set a Lead and a Scope of work on a test project, send scope + brief for approval, approve as the client owner, drag the card to Design.
-- [ ] Decide: should client **members** (not only the owner) be able to approve scope / brief? Built as owner-only, per the roles table.
+- [ ] Review 0.3.0 on staging: set a Lead and a Scope of work on a test project, send scope + brief for approval, approve as a client user, drag the card to Design.
+- [x] Decided: client **members** can approve scope / brief too, not only the owner (0.3.1).
 - [ ] Add the staging R2 keys to staging wp-config, test, switch, move; then production.
 - [x] Client login URL: `/portal/login/{client-slug}` (keeps `/portal/projects` etc. free for app routes).
 - [ ] Add the portal domain to the Adobe Fonts kit (`agr6dga`) so Proxima Nova loads.

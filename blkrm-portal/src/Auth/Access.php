@@ -100,22 +100,18 @@ final class Access {
 
 	/**
 	 * Whether the user may approve or request changes on a project's scope
-	 * and brief: the client organization's owner. Staff may record a
-	 * decision on the client's behalf (kept in the history as such).
+	 * and brief: anyone on the client's team (owner or member), since the
+	 * day-to-day project lead often isn't the account owner. The history
+	 * records who decided. Staff may record a decision on the client's
+	 * behalf (kept in the history as such).
 	 *
 	 * @param int $user_id    User ID.
 	 * @param int $project_id Project ID.
 	 * @return bool
 	 */
 	public static function can_approve( $user_id, $project_id ) {
-		if ( ! self::can_view_project( $user_id, $project_id ) ) {
-			return false;
-		}
-		if ( self::is_staff( $user_id ) ) {
-			return true;
-		}
-		$org = Orgs::for_user( $user_id );
-		return $org && Orgs::ROLE_OWNER === ( $org->org_role ?? '' );
+		// Staff see every project; clients only their own org's.
+		return self::can_view_project( $user_id, $project_id );
 	}
 
 	/**

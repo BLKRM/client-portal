@@ -210,20 +210,18 @@ if ( $p_scope ) {
 	$ppage = http( $maya, 'GET', "$base/portal/project/$p_scope/" );
 	preg_match_all( '/data-blkrm-decide="(\d+)"/', $ppage['body'], $m );
 	$ids = $m[1];
-	check( 2 === count( $ids ) && false !== strpos( $ppage['body'], 'class="banner"' ), 'owner sees the approval banner and two approve forms' );
+	check( 2 === count( $ids ) && false !== strpos( $ppage['body'], 'class="banner"' ), 'client sees the approval banner and two approve forms' );
 	$scope_id = (int) ( $ids[0] ?? 0 );
 	$brief_id = (int) ( $ids[1] ?? 0 );
 	$jpage = http( $jordan, 'GET', "$base/portal/project/$p_scope/" );
-	check( false === strpos( $jpage['body'], 'data-blkrm-decide' ), 'member sees no approve buttons' );
-	$jdec = api( $base, $jordan, $jnonce, 'POST', "approvals/$scope_id", array( 'decision' => 'approved' ) );
-	check( 403 === $jdec['code'], 'member (not owner) cannot approve' );
+	check( false !== strpos( $jpage['body'], 'data-blkrm-decide' ), 'team member (not owner) sees approve buttons too' );
 	$sdec = api( $base, $sam, $snonce, 'POST', "approvals/$scope_id", array( 'decision' => 'approved' ) );
 	check( 404 === $sdec['code'], 'another client cannot approve (404)' );
 	$nonote = api( $base, $maya, $nonce, 'POST', "approvals/$brief_id", array( 'decision' => 'changes_requested' ) );
 	check( 400 === $nonote['code'], 'requesting changes needs a note' );
 
-	$ok1 = api( $base, $maya, $nonce, 'POST', "approvals/$scope_id", array( 'decision' => 'approved' ) );
-	check( 200 === $ok1['code'], 'owner approves the scope' );
+	$ok1 = api( $base, $jordan, $jnonce, 'POST', "approvals/$scope_id", array( 'decision' => 'approved' ) );
+	check( 200 === $ok1['code'], 'team member (not owner) approves the scope' );
 	$again = api( $base, $maya, $nonce, 'POST', "approvals/$scope_id", array( 'decision' => 'approved' ) );
 	check( 409 === $again['code'], 'a decided approval cannot be decided again' );
 	$half = api( $base, $alex, $anonce, 'POST', "projects/$p_scope/stage", array( 'stage' => 'design' ) );

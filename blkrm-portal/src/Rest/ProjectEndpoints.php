@@ -8,7 +8,7 @@
  *   DELETE /blkrm/v1/milestones/{id}                                staff
  *   POST   /blkrm/v1/projects/{id}/phases       {phases: {stage: {start, end}}}  staff
  *   POST   /blkrm/v1/projects/{id}/approvals    {kind}              staff (send for approval)
- *   POST   /blkrm/v1/approvals/{id}             {decision, note}    client owner, or staff on behalf
+ *   POST   /blkrm/v1/approvals/{id}             {decision, note}    anyone on the client's team, or staff on behalf
  *
  * @package BLKRM\Portal
  */
@@ -277,7 +277,7 @@ final class ProjectEndpoints extends Controller {
 			return new \WP_Error( 'blkrm_not_found', __( 'Approval not found.', 'blkrm-portal' ), array( 'status' => 404 ) );
 		}
 		if ( ! Access::can_approve( $user_id, (int) $approval->project_id ) ) {
-			return new \WP_Error( 'blkrm_forbidden', __( 'Only your organization\'s owner can approve this.', 'blkrm-portal' ), array( 'status' => 403 ) );
+			return new \WP_Error( 'blkrm_forbidden', __( 'You can\'t approve this.', 'blkrm-portal' ), array( 'status' => 403 ) );
 		}
 		$on_behalf = Access::is_staff( $user_id );
 		$ok        = Approvals::decide( $approval, (string) $request['decision'], (string) $request['note'], $user_id, $on_behalf );
