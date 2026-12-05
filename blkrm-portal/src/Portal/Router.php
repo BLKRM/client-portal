@@ -10,7 +10,10 @@
  *   /portal/projects/             Projects
  *   /portal/project/<id>/         Project detail + files
  *   /portal/files/                Files across projects
- *   /portal/todos/, /requests/    (later phases)
+ *   /portal/todos/                To-dos
+ *   /portal/requests/             Project requests (form + queue)
+ *   /portal/resources/            Resources library
+ *   /portal/resource/<id>/        Open a resource (recorded; link, file or video)
  *   /portal/download/<token>/     Signed file download
  *
  * @package BLKRM\Portal
@@ -74,6 +77,7 @@ final class Router {
 		add_rewrite_rule( "^{$s}/logout/?$", 'index.php?blkrm_route=logout', 'top' );
 		add_rewrite_rule( "^{$s}/(" . implode( '|', self::SECTIONS ) . ')/?$', 'index.php?blkrm_route=$matches[1]', 'top' );
 		add_rewrite_rule( "^{$s}/project/([0-9]+)/?$", 'index.php?blkrm_route=project&blkrm_arg=$matches[1]', 'top' );
+		add_rewrite_rule( "^{$s}/resource/([0-9]+)/?$", 'index.php?blkrm_route=resource&blkrm_arg=$matches[1]', 'top' );
 		add_rewrite_rule( "^{$s}/download/([A-Za-z0-9_.-]+)/?$", 'index.php?blkrm_route=download&blkrm_arg=$matches[1]', 'top' );
 	}
 

@@ -12,6 +12,9 @@
  * - Project detail: tabs, milestones, phase dates and Scope + Brief approvals.
  * - Home: month calendar with a date box per day.
  * - To-dos: tick done, "Visible to client" switch, inline edit, add form.
+ * - Requests: 3-step form saved as a draft as you go; staff accept / ask for
+ *   changes / decline.
+ * - Resources: kind filter, staff add / edit / delete.
  */
 (function () {
 	'use strict';
@@ -85,13 +88,16 @@
 		return (i ? n.toFixed(1) : n) + ' ' + u[i];
 	}
 
-	function storeKey(projectId, file) {
-		return 'blkrm-upload:' + projectId + ':' + file.name + ':' + file.size + ':' + file.lastModified;
+	function storeKey(target, file) {
+		var where = target.key === 'project_id' ? target.id : target.key + '-' + target.id;
+		return 'blkrm-upload:' + where + ':' + file.name + ':' + file.size + ':' + file.lastModified;
 	}
 
-	function Upload(file, projectId, listEl) {
+	// target: {key: 'project_id' | 'request_id' | 'resource_id', id: Number}.
+	function Upload(file, target, listEl, root) {
 		this.file = file;
-		this.projectId = projectId;
+		this.target = target;
+		this.root = root;
 		this.paused = false;
 		this.cancelled = false;
 		this.done = {};
@@ -155,7 +161,7 @@
 			this.fail(new Error(t.tooLarge || 'Too large'));
 			return;
 		}
-		var key = storeKey(this.projectId, this.file);
+		var key = storeKey(this.target, this.file);
 		var saved = null;
 		try { saved = localStorage.getItem(key); } catch (x) {}
 
@@ -165,7 +171,9 @@
 
 		begin.then(function (status) {
 			if (status && status.upload_id) { return status; }
-			return api('POST', 'uploads', { project_id: Number(self.projectId), name: self.file.name, size: self.file.size });
+			var body = { name: self.file.name, size: self.file.size };
+			body[self.target.key] = Number(self.target.id);
+			return api('POST', 'uploads', body);
 		}).then(function (session) {
 			self.id = session.upload_id;
 			self.chunkSize = session.chunk_size;
@@ -233,7 +241,7 @@
 			try { localStorage.removeItem(self.storageKey); } catch (x) {}
 			self.fill.style.width = '100%';
 			self.setStatus((t.done || 'Uploaded') + ' · ' + fmtBytes(self.file.size), 'is-done');
-			document.dispatchEvent(new CustomEvent('blkrm:uploaded'));
+			document.dispatchEvent(new CustomEvent('blkrm:uploaded', { detail: { root: self.root } }));
 		}).catch(function (err) {
 			self.finishing = false;
 			self.fail(err);
@@ -269,14 +277,38 @@
 		var input = root.querySelector('[data-blkrm-file-input]');
 		var list = root.querySelector('[data-blkrm-upload-list]');
 		var zone = root.querySelector('.dropzone');
-		var projectId = root.getAttribute('data-project-id');
 		var pending = 0;
 
+		// Where files go: a project, a request or a resource. A request form
+		// may not be saved yet, so it can supply the ID when the first file is
+		// added (root.blkrmTarget returns a promise of the ID).
+		function target() {
+			var keys = ['project', 'request', 'resource'];
+			for (var i = 0; i < keys.length; i++) {
+				if (root.hasAttribute('data-' + keys[i] + '-id')) {
+					var key = keys[i] + '_id';
+					var id = root.getAttribute('data-' + keys[i] + '-id');
+					if (Number(id) > 0) { return Promise.resolve({ key: key, id: id }); }
+					if (root.blkrmTarget) {
+						return root.blkrmTarget().then(function (newId) {
+							root.setAttribute('data-' + key.replace('_id', '') + '-id', newId);
+							return { key: key, id: newId };
+						});
+					}
+				}
+			}
+			return Promise.reject(new Error('No upload target'));
+		}
+
 		function add(files) {
-			Array.prototype.forEach.call(files, function (f) {
-				pending++;
-				new Upload(f, projectId, list).start();
-			});
+			files = Array.prototype.slice.call(files);
+			if (!files.length) { return; }
+			target().then(function (tg) {
+				files.forEach(function (f) {
+					pending++;
+					new Upload(f, tg, list, root).start();
+				});
+			}).catch(function (err) { toast(err.message, true); });
 		}
 
 		input.addEventListener('change', function () { add(input.files); input.value = ''; });
@@ -289,8 +321,10 @@
 		zone.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files) { add(e.dataTransfer.files); } });
 
 		// Refresh the file list once every upload in this batch has finished.
-		document.addEventListener('blkrm:uploaded', function () {
+		document.addEventListener('blkrm:uploaded', function (e) {
+			if (e.detail && e.detail.root !== root) { return; }
 			pending--;
+			if (root.hasAttribute('data-no-reload')) { return; }
 			if (pending <= 0 && !root.querySelector('.upload__status:not(.is-done)')) {
 				setTimeout(function () { window.location.reload(); }, 900);
 			}
@@ -799,11 +833,296 @@
 		btn.textContent = btn.getAttribute(vis.checked ? 'data-label-visible' : 'data-label-hidden');
 	}
 
+	/* ---------- Requests: the 3-step form (clients) ---------- */
+	function initRequestForm(form) {
+		var step = 1;
+		var id = Number(form.getAttribute('data-id')) || 0;
+		var saving = null;
+		var dirty = false;
+		var timer;
+		var errBox = form.querySelector('[data-blkrm-form-error]');
+		var savedHint = form.querySelector('[data-blkrm-saved]');
+		var nextBtn = form.querySelector('button[type="submit"]');
+		var backBtn = form.querySelector('[data-blkrm-step-back]');
+		var uploader = form.querySelector('[data-blkrm-uploader]');
+		var tabs = $all('[data-step-tab]');
+		var required = { 1: ['title', 'types', 'overview'], 2: ['goal', 'deliverables'], 3: ['target_date'] };
+
+		function rows(name, keys) {
+			return $all('[data-blkrm-rows="' + name + '"] [data-row]', form).map(function (row) {
+				var o = {};
+				keys.forEach(function (k) { o[k] = row.querySelector('[name="' + k + '"]').value; });
+				return o;
+			});
+		}
+		function collect() {
+			var el = form.elements;
+			return {
+				title: el.title.value,
+				types: $all('[name="types"]:checked', form).map(function (c) { return c.value; }),
+				overview: el.overview.value,
+				goal: el.goal.value,
+				audience: el.audience.value,
+				deliverables: rows('deliverables', ['item', 'size', 'material', 'qty']),
+				target_date: el.target_date.value,
+				key_dates: rows('key_dates', ['label', 'date']),
+				budget: el.budget.value,
+				direction: el.direction.value
+			};
+		}
+		function save() {
+			clearTimeout(timer);
+			if (saving) { return saving.then(function () { return dirty ? save() : id; }); }
+			dirty = false;
+			if (savedHint) { savedHint.textContent = t.saving || 'Saving…'; }
+			var data = collect();
+			saving = api('POST', id ? 'requests/' + id : 'requests', data).then(function (res) {
+				id = res.id;
+				form.setAttribute('data-id', id);
+				if (uploader) { uploader.setAttribute('data-request-id', id); }
+				if (savedHint) { savedHint.textContent = t.draftSaved || 'Draft saved.'; }
+				saving = null;
+				return id;
+			}, function (err) {
+				saving = null;
+				if (savedHint) { savedHint.textContent = t.saveFailed || 'Could not save.'; }
+				throw err;
+			});
+			return saving;
+		}
+		function later() {
+			dirty = true;
+			clearTimeout(timer);
+			timer = setTimeout(function () { save().catch(function () {}); }, 1200);
+		}
+		function label(name) {
+			var input = form.querySelector('[name="' + name + '"]') || form.querySelector('[data-blkrm-rows="' + name + '"]');
+			var box = input && input.closest('.field');
+			var l = box && box.querySelector('label, legend');
+			return l ? l.firstChild.textContent.replace('*', '').trim() : name;
+		}
+		function missing(n) {
+			var data = collect();
+			return required[n].filter(function (k) {
+				if (k === 'types') { return !data.types.length; }
+				if (k === 'deliverables') { return !data.deliverables.some(function (d) { return d.item.trim(); }); }
+				return !String(data[k]).trim();
+			});
+		}
+		function showError(keys) {
+			errBox.textContent = fmt(t.stillNeeded || 'Still needed: %s.', keys.map(label).join(', '));
+			errBox.hidden = false;
+		}
+		function go(n) {
+			step = n;
+			errBox.hidden = true;
+			$all('[data-step-panel]', form).forEach(function (p) { p.hidden = Number(p.getAttribute('data-step-panel')) !== n; });
+			tabs.forEach(function (tab) {
+				var k = Number(tab.getAttribute('data-step-tab'));
+				tab.classList.toggle('is-past', k < n);
+				tab.classList.toggle('is-current', k === n);
+				var b = tab.querySelector('button');
+				if (k === n) { b.setAttribute('aria-current', 'step'); } else { b.removeAttribute('aria-current'); }
+			});
+			backBtn.hidden = n === 1;
+			nextBtn.firstChild.textContent = (n === 3 ? nextBtn.getAttribute('data-label-send') : nextBtn.getAttribute('data-label-next')) + ' ';
+			var first = form.querySelector('[data-step-panel="' + n + '"] input, [data-step-panel="' + n + '"] textarea');
+			if (first && document.activeElement !== document.body) { first.focus({ preventScroll: true }); }
+			form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		}
+
+		tabs.forEach(function (tab) {
+			tab.querySelector('button').addEventListener('click', function () { go(Number(tab.getAttribute('data-step-tab'))); if (dirty) { save().catch(function () {}); } });
+		});
+		backBtn.addEventListener('click', function () { go(step - 1); });
+		form.addEventListener('input', function () { errBox.hidden = true; later(); });
+		form.addEventListener('change', function (e) {
+			var box = e.target.closest('[data-blkrm-type]');
+			if (box && box.checked) {
+				// "Not sure yet" only stands on its own.
+				$all('[data-blkrm-type]', form).forEach(function (c) {
+					if (c !== box && (box.value === 'unsure' || c.value === 'unsure')) { c.checked = false; }
+				});
+			}
+			later();
+		});
+		form.addEventListener('click', function (e) {
+			var add = e.target.closest('[data-blkrm-row-add]');
+			if (add) {
+				var list = add.parentNode.querySelector('.rows');
+				var src = list.querySelector('[data-row]:last-of-type');
+				var row = src.cloneNode(true);
+				$all('input', row).forEach(function (i) { i.value = ''; });
+				list.appendChild(row);
+				row.querySelector('input').focus();
+				return;
+			}
+			var rm = e.target.closest('[data-blkrm-row-remove]');
+			if (rm) {
+				var r = rm.closest('[data-row]');
+				if (r.parentNode.querySelectorAll('[data-row]').length > 1) { r.remove(); } else { $all('input', r).forEach(function (i) { i.value = ''; }); }
+				later();
+				return;
+			}
+			var fileRm = e.target.closest('[data-blkrm-request-file-remove]');
+			if (fileRm && window.confirm(t.removeFile || 'Remove this file?')) {
+				fileRm.disabled = true;
+				api('DELETE', 'requests/' + id + '/files/' + fileRm.getAttribute('data-blkrm-request-file-remove'))
+					.then(function () { fileRm.closest('li').remove(); })
+					.catch(function (err) { fileRm.disabled = false; toast(err.message, true); });
+			}
+		});
+		form.addEventListener('submit', function (e) {
+			e.preventDefault();
+			var gaps = missing(step);
+			if (gaps.length) { showError(gaps); return; }
+			if (step < 3) {
+				go(step + 1);
+				save().catch(function () {});
+				return;
+			}
+			if (uploader && uploader.querySelector('.upload__status:not(.is-done):not(.is-error)')) {
+				toast(t.waitUploads || 'Wait for the uploads to finish.', true);
+				return;
+			}
+			busy(form, true);
+			save().then(function () {
+				return api('POST', 'requests/' + id + '/submit', {});
+			}).then(function () {
+				window.location.assign(window.location.pathname + '?sent=' + id);
+			}).catch(function (err) {
+				busy(form, false);
+				var keys = err.data && err.data.data && err.data.data.missing;
+				if (keys && keys.length) {
+					for (var n = 1; n <= 3; n++) {
+						if (required[n].some(function (k) { return keys.indexOf(k) !== -1; })) { go(n); break; }
+					}
+					showError(keys);
+					return;
+				}
+				toast(err.message, true);
+			});
+		});
+		if (uploader) { uploader.blkrmTarget = save; }
+		window.addEventListener('beforeunload', function () { if (dirty) { save().catch(function () {}); } });
+	}
+
+	document.addEventListener('click', function (e) {
+		var discard = e.target.closest('[data-blkrm-request-discard]');
+		if (discard) {
+			if (!window.confirm(t.delDraft || 'Discard this draft?')) { return; }
+			discard.disabled = true;
+			api('DELETE', 'requests/' + discard.getAttribute('data-blkrm-request-discard'))
+				.then(function () { window.location.assign(window.location.pathname + '?new=1'); })
+				.catch(function (err) { discard.disabled = false; toast(err.message, true); });
+			return;
+		}
+		// Staff: open one of the compose boxes under a request.
+		var open = e.target.closest('[data-blkrm-compose]');
+		if (open) {
+			var li = open.closest('[data-request]');
+			li.querySelector('[data-blkrm-rq-acts]').hidden = true;
+			var box = li.querySelector('form[data-mode="' + open.getAttribute('data-blkrm-compose') + '"]');
+			box.hidden = false;
+			box.querySelector('textarea[name="message"]').focus();
+			return;
+		}
+		var cancel = e.target.closest('[data-blkrm-compose-cancel]');
+		if (cancel) {
+			var item = cancel.closest('[data-request]');
+			$all('form[data-mode]', item).forEach(function (f) { f.hidden = true; });
+			item.querySelector('[data-blkrm-rq-acts]').hidden = false;
+		}
+	});
+
+	document.addEventListener('submit', function (e) {
+		var form = e.target;
+		if (!form.matches('[data-blkrm-decide-request]')) { return; }
+		e.preventDefault();
+		var msg = form.elements.message;
+		var hint = form.querySelector('[data-hint]');
+		if (msg.hasAttribute('data-required') && !msg.value.trim()) {
+			hint.textContent = t.needMsg || 'Add a message first.';
+			hint.classList.add('is-error');
+			msg.focus();
+			return;
+		}
+		var mode = form.getAttribute('data-mode');
+		var rid = form.getAttribute('data-blkrm-decide-request');
+		var body = { action: mode, message: msg.value };
+		if (mode === 'accept') {
+			body.name = form.elements.name.value;
+			var types = $all('[name="types"]:checked', form).map(function (c) { return c.value; });
+			if (types.length) { body.types = types; }
+			body.due_date = form.elements.due_date.value;
+			body.scope = form.elements.scope.value;
+		}
+		busy(form, true);
+		api('POST', 'requests/' + rid + '/decide', body)
+			.then(function () { window.location.assign(window.location.pathname + '?open=' + rid); })
+			.catch(function (err) { busy(form, false); toast(err.message, true); });
+	});
+
+	/* ---------- Resources ---------- */
+	document.addEventListener('click', function (e) {
+		var chip = e.target.closest('[data-blkrm-res-filter]');
+		if (chip) {
+			var kind = chip.getAttribute('data-blkrm-res-filter');
+			$all('[data-blkrm-res-filter]').forEach(function (c) { c.setAttribute('aria-pressed', c === chip ? 'true' : 'false'); });
+			$all('[data-blkrm-shelf]').forEach(function (shelf) {
+				var shown = 0;
+				$all('[data-kind]', shelf).forEach(function (card) {
+					var on = kind === 'all' || card.getAttribute('data-kind') === kind;
+					card.hidden = !on;
+					if (on) { shown++; }
+				});
+				var empty = shelf.querySelector('[data-blkrm-shelf-empty]');
+				if (empty && shelf.querySelector('[data-kind]')) { empty.hidden = shown > 0; }
+			});
+			return;
+		}
+		var toggle = e.target.closest('[data-blkrm-toggle]');
+		if (toggle) {
+			var target = document.querySelector(toggle.getAttribute('data-blkrm-toggle'));
+			target.hidden = !target.hidden;
+			toggle.setAttribute('aria-expanded', target.hidden ? 'false' : 'true');
+			if (!target.hidden) { var f = target.querySelector('input, select, textarea'); if (f) { f.focus(); } }
+			return;
+		}
+		var del = e.target.closest('[data-blkrm-resource-delete]');
+		if (del) {
+			if (!window.confirm(t.delRes || 'Delete this resource?')) { return; }
+			del.disabled = true;
+			api('DELETE', 'resources/' + del.getAttribute('data-blkrm-resource-delete'))
+				.then(reload).catch(function (err) { del.disabled = false; toast(err.message, true); });
+		}
+	});
+
+	document.addEventListener('submit', function (e) {
+		var form = e.target;
+		if (!form.matches('[data-blkrm-resource-form]')) { return; }
+		e.preventDefault();
+		var rid = Number(form.getAttribute('data-blkrm-resource-form'));
+		var el = form.elements;
+		busy(form, true);
+		api('POST', rid ? 'resources/' + rid : 'resources', {
+			title: el.title.value,
+			kind: el.kind.value,
+			description: el.description.value,
+			format: el.format.value,
+			url: el.url.value,
+			meta: el.meta.value,
+			org_id: Number(el.org_id.value),
+			published: el.published.checked
+		}).then(reload).catch(function (err) { busy(form, false); toast(err.message, true); });
+	});
+
 	document.addEventListener('DOMContentLoaded', function () {
 		Array.prototype.forEach.call(document.querySelectorAll('[data-blkrm-uploader]'), initUploader);
 		$all('[data-blkrm-board]').forEach(initBoard);
 		$all('[data-blkrm-tabs]').forEach(initTabs);
 		$all('[data-blkrm-cal]').forEach(initCalendar);
 		$all('[data-blkrm-todo-add]').forEach(syncAddForm);
+		$all('[data-blkrm-request-form]').forEach(initRequestForm);
 	});
 })();

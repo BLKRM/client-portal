@@ -34,6 +34,7 @@ final class Migrator {
 			5 => array( __CLASS__, 'migrate_5' ),
 			6 => array( __CLASS__, 'migrate_6' ),
 			7 => array( __CLASS__, 'migrate_7' ),
+			8 => array( __CLASS__, 'migrate_8' ),
 		);
 	}
 
@@ -122,6 +123,15 @@ final class Migrator {
 	 * client" switch.
 	 */
 	public static function migrate_7() {
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		dbDelta( Schema::v1() );
+	}
+
+	/**
+	 * 0.5.0: Requests (project intake, notes history) and Resources. Files
+	 * and uploads can belong to a request or a resource instead of a project.
+	 */
+	public static function migrate_8() {
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		dbDelta( Schema::v1() );
 	}

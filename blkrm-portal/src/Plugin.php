@@ -14,6 +14,8 @@ use BLKRM\Portal\Portal\Router;
 use BLKRM\Portal\Rest\FileEndpoints;
 use BLKRM\Portal\Rest\PreferenceEndpoints;
 use BLKRM\Portal\Rest\ProjectEndpoints;
+use BLKRM\Portal\Rest\RequestEndpoints;
+use BLKRM\Portal\Rest\ResourceEndpoints;
 use BLKRM\Portal\Rest\TodoEndpoints;
 use BLKRM\Portal\Rest\UploadEndpoints;
 use BLKRM\Portal\Files\UploadService;
@@ -74,6 +76,8 @@ final class Plugin {
 		( new PreferenceEndpoints() )->register();
 		( new ProjectEndpoints() )->register();
 		( new TodoEndpoints() )->register();
+		( new RequestEndpoints() )->register();
+		( new ResourceEndpoints() )->register();
 
 		if ( is_admin() ) {
 			( new AdminMenu() )->register();

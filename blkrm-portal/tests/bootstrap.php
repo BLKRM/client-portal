@@ -109,3 +109,19 @@ function sanitize_textarea_field( $s ) {
 function rest_sanitize_boolean( $v ) {
 	return is_string( $v ) ? ! in_array( strtolower( $v ), array( '', 'false', '0' ), true ) : (bool) $v;
 }
+if ( ! function_exists( 'wp_json_encode' ) ) {
+	function wp_json_encode( $v ) {
+		return json_encode( $v );
+	}
+}
+if ( ! function_exists( 'absint' ) ) {
+	function absint( $v ) {
+		return abs( (int) $v );
+	}
+}
+if ( ! function_exists( 'esc_url_raw' ) ) {
+	// Enough of WordPress' behaviour for the tests: only http(s) URLs survive.
+	function esc_url_raw( $url, $protocols = null ) {
+		return preg_match( '~^https?://[^\s<>"]+$~i', (string) $url ) ? (string) $url : '';
+	}
+}

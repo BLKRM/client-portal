@@ -319,6 +319,130 @@ foreach ( array( $hid_id, $cli_id ) as $tid ) {
 }
 check( 200 === $d['code'], 'staff deletes to-dos' );
 
+echo "== Requests\n";
+$brief = array(
+	'title'        => 'E2E open house',
+	'types'        => array( 'print' ),
+	'overview'     => 'Signage for the new office.',
+	'goal'         => 'Visits',
+	'deliverables' => array( array( 'item' => 'Window decal', 'size' => '48 x 72 in', 'material' => 'Vinyl', 'qty' => '2' ) ),
+	'target_date'  => '2027-03-06',
+	'key_dates'    => array( array( 'label' => 'Grand opening', 'date' => '2027-03-14' ) ),
+);
+$draft = api( $base, $maya, $nonce, 'POST', 'requests', array( 'title' => 'E2E open house' ) );
+check( 201 === $draft['code'] && 'draft' === $draft['json']['status'], 'client starts a draft request' );
+$rid = (int) ( $draft['json']['id'] ?? 0 );
+$peek = api( $base, $sam, $snonce2, 'POST', "requests/$rid", array( 'title' => 'hijack' ) );
+check( 404 === $peek['code'], 'another client cannot touch the draft (404)' );
+$sdraft = api( $base, $alex, $tnonce, 'POST', "requests/$rid/decide", array( 'action' => 'accept' ) );
+check( 404 === $sdraft['code'], 'staff do not see unsent drafts' );
+$early = api( $base, $maya, $nonce, 'POST', "requests/$rid/submit", array() );
+check( 400 === $early['code'] && in_array( 'overview', (array) ( $early['json']['data']['missing'] ?? array() ), true ), 'sending an incomplete request lists what is missing' );
+
+$small = "%PDF-1.4\n" . random_bytes( 2000 );
+$up    = api( $base, $maya, $nonce, 'POST', 'uploads', array( 'request_id' => $rid, 'name' => "E2E moodboard $rid.pdf", 'size' => strlen( $small ) ) );
+check( 201 === $up['code'], 'client attaches a file to the request' );
+api( $base, $maya, $nonce, 'PUT', 'uploads/' . $up['json']['upload_id'] . '/chunks/0', $small, array( 'Content-Type: application/octet-stream' ) );
+$upd    = api( $base, $maya, $nonce, 'POST', 'uploads/' . $up['json']['upload_id'] . '/complete', array() );
+$rfile  = (int) ( $upd['json']['file_id'] ?? 0 );
+check( 200 === $upd['code'] && $rfile, 'request attachment saved' );
+$sup = api( $base, $sam, $snonce2, 'POST', 'uploads', array( 'request_id' => $rid, 'name' => 'x.pdf', 'size' => 10 ) );
+check( 403 === $sup['code'], 'another client cannot upload to the request' );
+$fp = http( $maya, 'GET', "$base/portal/files/" );
+check( false === strpos( $fp['body'], "E2E-moodboard-$rid.pdf" ), 'request attachments stay out of the Files page until accepted' );
+
+$sent = api( $base, $maya, $nonce, 'POST', "requests/$rid/submit", $brief );
+check( 200 === $sent['code'] && 'new' === $sent['json']['status'], 'client sends the request (status New)' );
+$again = api( $base, $maya, $nonce, 'POST', "requests/$rid", array( 'title' => 'late edit' ) );
+check( 409 === $again['code'], 'a sent request is locked for the client' );
+$sp = http( $sam, 'GET', "$base/portal/requests/" );
+check( false === strpos( $sp['body'], 'E2E open house' ), 'another client does not see the request' );
+$sl = api( $base, $sam, $snonce2, 'POST', "files/$rfile/download-link", array() );
+check( 404 === $sl['code'], 'another client cannot download the attachment' );
+$q = http( $alex, 'GET', "$base/portal/requests/?open=$rid" );
+check( false !== strpos( $q['body'], 'E2E open house' ) && false !== strpos( $q['body'], "E2E-moodboard-$rid.pdf" ), 'staff queue shows the brief and its files' );
+$cd = api( $base, $maya, $nonce, 'POST', "requests/$rid/decide", array( 'action' => 'accept' ) );
+check( 403 === $cd['code'], 'clients cannot decide requests' );
+
+$nomsg = api( $base, $alex, $tnonce, 'POST', "requests/$rid/decide", array( 'action' => 'changes', 'message' => ' ' ) );
+check( 400 === $nomsg['code'], 'request changes needs a message' );
+$ch = api( $base, $alex, $tnonce, 'POST', "requests/$rid/decide", array( 'action' => 'changes', 'message' => 'How many decals?' ) );
+check( 200 === $ch['code'] && 'changes' === $ch['json']['status'], 'staff asks for changes' );
+$cp = http( $maya, 'GET', "$base/portal/requests/" );
+check( false !== strpos( $cp['body'], 'How many decals?' ) && false !== strpos( $cp['body'], 'requests/?edit=' . $rid ), 'client sees the message and an Update my request link' );
+$re = api( $base, $maya, $nonce, 'POST', "requests/$rid/submit", array( 'deliverables' => array( array( 'item' => 'Window decal', 'qty' => '1' ), array( 'item' => 'A-frame' ) ) ) );
+check( 200 === $re['code'] && 'reviewing' === $re['json']['status'], 'client updates and resends (status Reviewing)' );
+
+$acc = api( $base, $alex, $tnonce, 'POST', "requests/$rid/decide", array( 'action' => 'accept', 'name' => 'E2E Open House Signage', 'message' => 'Scoped to 1 decal + 1 A-frame.' ) );
+$new_pid = (int) ( $acc['json']['project_id'] ?? 0 );
+check( 200 === $acc['code'] && 'accepted' === $acc['json']['status'] && $new_pid, 'staff accepts: a project is created' );
+$twice = api( $base, $alex, $tnonce, 'POST', "requests/$rid/decide", array( 'action' => 'accept' ) );
+check( 409 === $twice['code'], 'a request cannot be accepted twice' );
+$np = http( $maya, 'GET', "$base/portal/project/$new_pid/" );
+check( 200 === $np['code'] && false !== strpos( $np['body'], 'E2E Open House Signage' ) && false !== strpos( $np['body'], 'Discovery' ), 'client opens the new project in Discovery' );
+check( false !== strpos( $np['body'], "E2E-moodboard-$rid.pdf" ) && false !== strpos( $np['body'], 'Grand opening' ), 'attached files and key dates moved into the project' );
+$ml = api( $base, $maya, $nonce, 'POST', "files/$rfile/download-link", array() );
+check( 200 === $ml['code'], 'client still downloads the moved file' );
+$snp = http( $sam, 'GET', "$base/portal/project/$new_pid/" );
+check( 404 === $snp['code'], 'another client cannot open the new project' );
+
+$d2 = api( $base, $maya, $nonce, 'POST', 'requests', $brief );
+$d2id = (int) ( $d2['json']['id'] ?? 0 );
+api( $base, $maya, $nonce, 'POST', "requests/$d2id/submit", array() );
+$dec = api( $base, $alex, $tnonce, 'POST', "requests/$d2id/decide", array( 'action' => 'decline', 'message' => '' ) );
+check( 400 === $dec['code'], 'declining needs a reason' );
+$dec = api( $base, $alex, $tnonce, 'POST', "requests/$d2id/decide", array( 'action' => 'decline', 'message' => 'Fold it into the kit.' ) );
+check( 200 === $dec['code'] && 'declined' === $dec['json']['status'], 'staff declines with a reason' );
+$d3 = api( $base, $maya, $nonce, 'POST', 'requests', array( 'title' => 'E2E throwaway' ) );
+$del = api( $base, $maya, $nonce, 'DELETE', 'requests/' . (int) $d3['json']['id'] );
+check( 200 === $del['code'], 'client discards a draft' );
+
+echo "== Resources\n";
+$rp = http( $alex, 'GET', "$base/portal/resources/" );
+preg_match( '#<option value="(\d+)">Only Northline#', $rp['body'], $m );
+$nl_org = (int) ( $m[1] ?? 0 );
+check( $nl_org > 0, 'staff resource form offers each client as an audience' );
+$mk = function ( $title, $org, $pub, $url = 'https://example.com/e2e' ) use ( $base, $alex, $tnonce ) {
+	$r = api( $base, $alex, $tnonce, 'POST', 'resources', array( 'title' => $title, 'kind' => 'worksheet', 'format' => 'link', 'url' => $url, 'org_id' => $org, 'published' => $pub ) );
+	return (int) ( $r['json']['id'] ?? 0 );
+};
+$r_all  = $mk( 'E2E for everyone', 0, true );
+$r_nl   = $mk( 'E2E Northline only', $nl_org, true );
+$r_hide = $mk( 'E2E unpublished', 0, false );
+check( $r_all && $r_nl && $r_hide, 'staff adds resources' );
+$bad = api( $base, $alex, $tnonce, 'POST', 'resources', array( 'title' => 'Bad', 'format' => 'link', 'url' => 'javascript:alert(1)' ) );
+check( 400 === $bad['code'], 'resource links must be http(s)' );
+$cr = api( $base, $maya, $nonce, 'POST', 'resources', array( 'title' => 'Client resource' ) );
+check( 403 === $cr['code'], 'clients cannot add resources' );
+$mr = http( $maya, 'GET', "$base/portal/resources/" );
+check( false !== strpos( $mr['body'], 'E2E for everyone' ) && false === strpos( $mr['body'], 'E2E Northline only' ) && false === strpos( $mr['body'], 'E2E unpublished' ), 'client sees shared resources, not another client\'s or drafts' );
+$sr = http( $sam, 'GET', "$base/portal/resources/" );
+check( false !== strpos( $sr['body'], 'E2E Northline only' ) && false !== strpos( $sr['body'], 'Picked for you' ), 'the chosen client sees theirs under Picked for you' );
+$open = http( $maya, 'GET', "$base/portal/resource/$r_all/" );
+check( 302 === $open['code'] && false !== strpos( $open['headers'], 'example.com/e2e' ), 'opening a link resource redirects to it' );
+check( 404 === http( $maya, 'GET', "$base/portal/resource/$r_nl/" )['code'] && 404 === http( $maya, 'GET', "$base/portal/resource/$r_hide/" )['code'], 'other client\'s and unpublished resources 404' );
+$rup = api( $base, $maya, $nonce, 'POST', 'uploads', array( 'resource_id' => $r_all, 'name' => 'x.pdf', 'size' => 10 ) );
+check( 403 === $rup['code'], 'clients cannot upload to resources' );
+$rf  = "%PDF-1.4\n" . random_bytes( 500 );
+$rfu = api( $base, $alex, $tnonce, 'POST', 'uploads', array( 'resource_id' => $r_nl, 'name' => 'E2E sponsor deck.pdf', 'size' => strlen( $rf ) ) );
+api( $base, $alex, $tnonce, 'PUT', 'uploads/' . $rfu['json']['upload_id'] . '/chunks/0', $rf, array( 'Content-Type: application/octet-stream' ) );
+$rfd = api( $base, $alex, $tnonce, 'POST', 'uploads/' . $rfu['json']['upload_id'] . '/complete', array() );
+check( 201 === $rfu['code'] && 200 === $rfd['code'], 'staff attach a file to a resource' );
+$so  = http( $sam, 'GET', "$base/portal/resource/$r_nl/" );
+preg_match( '#Location: (\S+)#i', $so['headers'], $lm );
+$got = $lm ? http( $sam, 'GET', trim( $lm[1] ) ) : array( 'body' => '' );
+check( false !== strpos( $so['headers'], '/portal/download/' ) && $got['body'] === $rf, 'the client opens it through a signed download' );
+$mfl = api( $base, $maya, $nonce, 'POST', 'files/' . (int) $rfd['json']['file_id'] . '/download-link', array() );
+check( 404 === $mfl['code'], 'another client cannot download that resource file' );
+$rp2 = http( $alex, 'GET', "$base/portal/resources/" );
+check( false !== strpos( $rp2['body'], 'Opened 1 time' ), 'staff see how often a resource was opened' );
+$pub = api( $base, $alex, $tnonce, 'POST', "resources/$r_hide", array( 'published' => true ) );
+check( 200 === $pub['code'] && true === $pub['json']['published'] && false !== strpos( http( $maya, 'GET', "$base/portal/resources/" )['body'], 'E2E unpublished' ), 'publishing makes it visible to clients' );
+foreach ( array( $r_all, $r_nl, $r_hide ) as $x ) {
+	$d = api( $base, $alex, $tnonce, 'DELETE', "resources/$x" );
+}
+check( 200 === $d['code'], 'staff delete resources' );
+
 echo "== Sign out\n";
 $home = http( $maya, 'GET', "$base/portal/" );
 preg_match( '#href="([^"]*/portal/logout/[^"]*)"#', $home['body'], $m );

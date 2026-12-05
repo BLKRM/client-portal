@@ -17,6 +17,8 @@ use BLKRM\Portal\Data\Phases;
 use BLKRM\Portal\Data\Timeline;
 use BLKRM\Portal\Data\Orgs;
 use BLKRM\Portal\Data\Projects;
+use BLKRM\Portal\Data\Requests;
+use BLKRM\Portal\Data\Resources;
 use BLKRM\Portal\Data\Todos;
 use BLKRM\Portal\Rest\PreferenceEndpoints;
 
@@ -105,14 +107,22 @@ final class Pages {
 				break;
 
 			case 'requests':
-			case 'resources':
-				$titles       = array(
-					'requests'  => __( 'Requests', 'blkrm-portal' ),
-					'resources' => __( 'Resources', 'blkrm-portal' ),
-				);
-				$ctx['title'] = $titles[ $route ];
-				$template     = 'coming';
+				$ctx['title'] = __( 'Requests', 'blkrm-portal' );
+				$ctx          = $this->requests( $ctx, $scope );
+				$template     = 'requests';
 				break;
+
+			case 'resources':
+				$ctx['title']     = __( 'Resources', 'blkrm-portal' );
+				$ctx['resources'] = Resources::list_for( $scope );
+				$ctx['orgs']      = $is_staff ? Orgs::all() : array();
+				$ctx['now']       = time();
+				$template         = 'resources';
+				break;
+
+			case 'resource':
+				$this->open_resource( (int) $arg, $ctx );
+				return;
 
 			default:
 				$this->not_found( $ctx );
@@ -209,6 +219,123 @@ final class Pages {
 	}
 
 	/**
+	 * Requests. Clients: the 3-step form (new, or ?edit=ID while editable),
+	 * the thank-you screen (?sent=ID) and their team's requests. Staff: the
+	 * queue with one request open (?open=ID); opening a new one marks it
+	 * Reviewing.
+	 *
+	 * @param array    $ctx   Context.
+	 * @param int|null $scope Client's org, or null for staff.
+	 * @return array
+	 */
+	private function requests( array $ctx, $scope ) {
+		$user_id  = get_current_user_id();
+		$list     = Requests::list_for( $user_id, $scope );
+		$ctx['open']  = null;
+		$ctx['form']  = null;
+		$ctx['sent']  = null;
+		$ctx['files'] = array();
+		if ( $ctx['is_staff'] ) {
+			$want = isset( $_GET['open'] ) ? absint( $_GET['open'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification
+			foreach ( $list as $r ) {
+				if ( $want ? (int) $r->id === $want : Requests::open_for_staff( $r->status ) ) {
+					$ctx['open'] = Requests::get( (int) $r->id );
+					break;
+				}
+			}
+			if ( $ctx['open'] ) {
+				Requests::mark_reviewing( $ctx['open'] );
+				foreach ( $list as $r ) {
+					if ( (int) $r->id === (int) $ctx['open']->id ) {
+						$r->status = $ctx['open']->status;
+					}
+				}
+				$ctx['files'] = Requests::files( (int) $ctx['open']->id );
+			}
+		} else {
+			$edit = isset( $_GET['edit'] ) ? absint( $_GET['edit'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification
+			$sent = isset( $_GET['sent'] ) ? absint( $_GET['sent'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification
+			if ( $sent ) {
+				$r           = Requests::get( $sent );
+				$ctx['sent'] = $r && Requests::can_view( $user_id, $r ) ? $r : null;
+			}
+			if ( ! $ctx['sent'] ) {
+				$r = $edit ? Requests::get( $edit ) : null;
+				if ( ! $r && ! isset( $_GET['new'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+					// Pick up the user's latest unsent draft.
+					foreach ( $list as $row ) {
+						if ( Requests::DRAFT === $row->status && (int) $row->user_id === $user_id ) {
+							$r = Requests::get( (int) $row->id );
+							break;
+						}
+					}
+				}
+				if ( $r && Requests::can_edit( $user_id, $r ) ) {
+					$ctx['form']  = $r;
+					$ctx['files'] = Requests::files( (int) $r->id );
+				}
+			}
+		}
+		$ctx['requests'] = $list;
+		$ctx['notes']    = Requests::notes( array_map( static function ( $r ) { return (int) $r->id; }, $list ) );
+		$ctx['types']    = Projects::types();
+		$ctx['descs']    = Projects::type_descriptions();
+		$ctx['budgets']  = Requests::budgets();
+		$ctx['statuses'] = Requests::statuses();
+		return $ctx;
+	}
+
+	/**
+	 * Open a resource: record it, then send a link or file on, or show a
+	 * video in the shell.
+	 *
+	 * @param int   $id  Resource ID.
+	 * @param array $ctx Context.
+	 */
+	private function open_resource( $id, array $ctx ) {
+		$user_id = get_current_user_id();
+		$r       = Resources::get( $id );
+		if ( ! $r || ! Resources::can_view( $user_id, $r ) ) {
+			$this->not_found( $ctx );
+			return;
+		}
+		if ( ! $ctx['is_staff'] ) {
+			AuditLog::record(
+				'resource_opened',
+				array(
+					'org_id'      => (int) Access::org_id( $user_id ),
+					'object_type' => 'resource',
+					'object_id'   => (int) $r->id,
+					'details'     => array( 'name' => (string) $r->title ),
+				)
+			);
+		}
+		$files = Resources::files( array( (int) $r->id ) );
+		$file  = $files[ (int) $r->id ] ?? null;
+		$link  = null;
+		if ( $file ) {
+			$link = ( new \BLKRM\Portal\Files\DownloadService() )->link( $user_id, (int) $file->id );
+			$link = is_wp_error( $link ) ? null : $link['url'];
+		}
+		$embed = Resources::embed_url( (string) $r->url );
+		if ( 'video' !== $r->format || ( ! $embed && ! $link ) ) {
+			$to = $link ? $link : ( '' !== (string) $r->url ? (string) $r->url : '' );
+			if ( '' === $to ) {
+				$this->not_found( $ctx );
+				return;
+			}
+			wp_redirect( $to ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- staff-entered resource links go off-site by design.
+			return;
+		}
+		$ctx['title']    = $r->title;
+		$ctx['resource'] = $r;
+		$ctx['embed']    = $embed;
+		$ctx['video']    = $embed ? '' : $link;
+		$ctx['route']    = 'resources';
+		$this->output( 'resource', $ctx );
+	}
+
+	/**
 	 * Drop events a client mustn't see (internal to-dos) and cap the list.
 	 *
 	 * @param object[] $events   Audit rows, newest first.
@@ -299,11 +426,17 @@ final class Pages {
 			'todo_deleted'               => __( 'removed the to-do “%s”', 'blkrm-portal' ),
 			'file_uploaded'              => __( 'uploaded %s', 'blkrm-portal' ),
 			'file_deleted'               => __( 'deleted %s', 'blkrm-portal' ),
+			'request_submitted'          => __( 'sent the request “%s”', 'blkrm-portal' ),
+			'request_resubmitted'        => __( 'updated the request “%s”', 'blkrm-portal' ),
+			'request_changes'            => __( 'asked for changes to the request “%s”', 'blkrm-portal' ),
+			'request_accepted'           => __( 'accepted the request “%s”', 'blkrm-portal' ),
+			'request_declined'           => __( 'declined the request “%s”', 'blkrm-portal' ),
 		);
 		if ( $is_staff ) {
 			$labels['file_downloaded'] = __( 'downloaded %s', 'blkrm-portal' );
 			$labels['todo_shared']     = __( 'made “%s” visible to the client', 'blkrm-portal' );
 			$labels['todo_hidden']     = __( 'hid “%s” from the client', 'blkrm-portal' );
+			$labels['resource_opened'] = __( 'opened the resource “%s”', 'blkrm-portal' );
 		}
 		return $labels;
 	}

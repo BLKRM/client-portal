@@ -33,7 +33,7 @@ final class Schema {
 	public static function tables() {
 		return array_map(
 			array( __CLASS__, 'table' ),
-			array( 'orgs', 'org_members', 'projects', 'milestones', 'files', 'file_versions', 'uploads', 'audit_log', 'phases', 'approvals', 'todos' )
+			array( 'orgs', 'org_members', 'projects', 'milestones', 'files', 'file_versions', 'uploads', 'audit_log', 'phases', 'approvals', 'todos', 'requests', 'request_notes', 'resources' )
 		);
 	}
 
@@ -57,6 +57,9 @@ final class Schema {
 		$phases      = self::table( 'phases' );
 		$approvals   = self::table( 'approvals' );
 		$todos       = self::table( 'todos' );
+		$requests    = self::table( 'requests' );
+		$req_notes   = self::table( 'request_notes' );
+		$resources   = self::table( 'resources' );
 
 		return "CREATE TABLE {$orgs} (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -116,6 +119,8 @@ CREATE TABLE {$files} (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   org_id bigint(20) unsigned NOT NULL,
   project_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  request_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  resource_id bigint(20) unsigned NOT NULL DEFAULT 0,
   folder varchar(190) NOT NULL DEFAULT '',
   name varchar(255) NOT NULL DEFAULT '',
   current_version_id bigint(20) unsigned NOT NULL DEFAULT 0,
@@ -125,7 +130,9 @@ CREATE TABLE {$files} (
   deleted_at datetime DEFAULT NULL,
   PRIMARY KEY  (id),
   KEY org_id (org_id),
-  KEY project_id (project_id)
+  KEY project_id (project_id),
+  KEY request_id (request_id),
+  KEY resource_id (resource_id)
 ) {$c};
 CREATE TABLE {$versions} (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -148,6 +155,8 @@ CREATE TABLE {$uploads} (
   user_id bigint(20) unsigned NOT NULL,
   org_id bigint(20) unsigned NOT NULL,
   project_id bigint(20) unsigned NOT NULL,
+  request_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  resource_id bigint(20) unsigned NOT NULL DEFAULT 0,
   file_id bigint(20) unsigned NOT NULL DEFAULT 0,
   folder varchar(190) NOT NULL DEFAULT '',
   name varchar(255) NOT NULL DEFAULT '',
@@ -227,6 +236,58 @@ CREATE TABLE {$todos} (
   KEY project_id (project_id),
   KEY assignee_id (assignee_id),
   KEY due_date (due_date)
+) {$c};
+CREATE TABLE {$requests} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  org_id bigint(20) unsigned NOT NULL,
+  user_id bigint(20) unsigned NOT NULL,
+  title varchar(255) NOT NULL DEFAULT '',
+  types varchar(190) NOT NULL DEFAULT '',
+  overview text NULL,
+  goal text NULL,
+  audience text NULL,
+  deliverables longtext NULL,
+  target_date date DEFAULT NULL,
+  key_dates longtext NULL,
+  budget varchar(30) NOT NULL DEFAULT '',
+  direction text NULL,
+  status varchar(20) NOT NULL DEFAULT 'draft',
+  project_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  submitted_at datetime DEFAULT NULL,
+  decided_by bigint(20) unsigned NOT NULL DEFAULT 0,
+  decided_at datetime DEFAULT NULL,
+  created_at datetime NOT NULL,
+  updated_at datetime NOT NULL,
+  PRIMARY KEY  (id),
+  KEY org_id (org_id),
+  KEY status (status)
+) {$c};
+CREATE TABLE {$req_notes} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  request_id bigint(20) unsigned NOT NULL,
+  user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  kind varchar(20) NOT NULL DEFAULT '',
+  body text NULL,
+  created_at datetime NOT NULL,
+  PRIMARY KEY  (id),
+  KEY request_id (request_id)
+) {$c};
+CREATE TABLE {$resources} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  org_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  kind varchar(20) NOT NULL DEFAULT 'guide',
+  title varchar(255) NOT NULL DEFAULT '',
+  description text NULL,
+  format varchar(10) NOT NULL DEFAULT 'link',
+  url varchar(2048) NOT NULL DEFAULT '',
+  meta varchar(120) NOT NULL DEFAULT '',
+  published tinyint(1) NOT NULL DEFAULT 0,
+  created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+  published_at datetime DEFAULT NULL,
+  created_at datetime NOT NULL,
+  updated_at datetime NOT NULL,
+  PRIMARY KEY  (id),
+  KEY org_id (org_id)
 ) {$c};";
 	}
 }

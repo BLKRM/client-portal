@@ -22,6 +22,8 @@ use BLKRM\Portal\Auth\Access;
 use BLKRM\Portal\Data\Files;
 use BLKRM\Portal\Data\Orgs;
 use BLKRM\Portal\Data\Projects;
+use BLKRM\Portal\Data\Requests;
+use BLKRM\Portal\Data\Resources;
 use BLKRM\Portal\Install\Schema;
 use BLKRM\Portal\Storage\Crypto;
 use BLKRM\Portal\Storage\KeyProvider;
@@ -103,15 +105,17 @@ final class UploadService {
 	 * Start an upload session.
 	 *
 	 * @param int   $user_id User ID.
-	 * @param array $args    project_id, name, size, folder, file_id (new version).
+	 * @param array $args    project_id | request_id | resource_id, name, size, folder, file_id (new version).
 	 * @return array|\WP_Error
 	 */
 	public function start( $user_id, array $args ) {
 		global $wpdb;
-		$project_id = absint( $args['project_id'] ?? 0 );
-		$project    = Projects::get( $project_id );
-		if ( ! $project || ! Access::can_upload_to_project( $user_id, $project_id ) ) {
-			return new \WP_Error( 'blkrm_forbidden', __( 'You can\'t upload to this project.', 'blkrm-portal' ), array( 'status' => 403 ) );
+		$project_id  = absint( $args['project_id'] ?? 0 );
+		$request_id  = $project_id ? 0 : absint( $args['request_id'] ?? 0 );
+		$resource_id = $project_id || $request_id ? 0 : absint( $args['resource_id'] ?? 0 );
+		$org_id      = self::target_org( $user_id, $project_id, $request_id, $resource_id );
+		if ( is_wp_error( $org_id ) ) {
+			return $org_id;
 		}
 
 		$type = FileTypes::check_name( (string) ( $args['name'] ?? '' ) );
@@ -128,14 +132,14 @@ final class UploadService {
 			return new \WP_Error( 'blkrm_too_large', sprintf( __( 'Files can be up to %s.', 'blkrm-portal' ), size_format( self::max_file_bytes() ) ), array( 'status' => 413 ) );
 		}
 
-		$org = Orgs::get( (int) $project->org_id );
+		$org = $org_id ? Orgs::get( $org_id ) : null;
 		if ( $org && (int) $org->quota_bytes > 0 && Orgs::storage_used( (int) $org->id ) + $size > (int) $org->quota_bytes ) {
 			return new \WP_Error( 'blkrm_quota', __( 'This workspace is out of storage space. Contact BLKRM.', 'blkrm-portal' ), array( 'status' => 507 ) );
 		}
 
 		$file_id = absint( $args['file_id'] ?? 0 );
 		if ( $file_id ) {
-			$file = Files::get( $file_id );
+			$file = $project_id ? Files::get( $file_id ) : null;
 			if ( ! $file || (int) $file->project_id !== $project_id ) {
 				return new \WP_Error( 'blkrm_file_missing', __( 'File not found.', 'blkrm-portal' ), array( 'status' => 404 ) );
 			}
@@ -154,8 +158,10 @@ final class UploadService {
 			array(
 				'id'           => $id,
 				'user_id'      => (int) $user_id,
-				'org_id'       => (int) $project->org_id,
+				'org_id'       => $org_id,
 				'project_id'   => $project_id,
+				'request_id'   => $request_id,
+				'resource_id'  => $resource_id,
 				'file_id'      => $file_id,
 				'folder'       => sanitize_text_field( (string) ( $args['folder'] ?? '' ) ),
 				'name'         => $type['name'],
@@ -323,6 +329,8 @@ final class UploadService {
 			array(
 				'org_id'      => (int) $session->org_id,
 				'project_id'  => (int) $session->project_id,
+				'request_id'  => (int) $session->request_id,
+				'resource_id' => (int) $session->resource_id,
 				'folder'      => $session->folder,
 				'name'        => $session->name,
 				'file_id'     => (int) $session->file_id,
@@ -411,10 +419,41 @@ final class UploadService {
 			return new \WP_Error( 'blkrm_upload_expired', __( 'This upload expired. Please start it again.', 'blkrm-portal' ), array( 'status' => 410 ) );
 		}
 		// Access may have been revoked since the upload started.
-		if ( ! Access::can_upload_to_project( $user_id, (int) $row->project_id ) ) {
-			return new \WP_Error( 'blkrm_forbidden', __( 'You can\'t upload to this project.', 'blkrm-portal' ), array( 'status' => 403 ) );
+		$ok = self::target_org( $user_id, (int) $row->project_id, (int) $row->request_id, (int) $row->resource_id );
+		if ( is_wp_error( $ok ) ) {
+			return $ok;
 		}
 		return $row;
+	}
+
+	/**
+	 * Check the user may upload to the target (a project, a request being
+	 * drafted or a resource) and return the org the file belongs to.
+	 *
+	 * @param int $user_id     User ID.
+	 * @param int $project_id  Project.
+	 * @param int $request_id  Request.
+	 * @param int $resource_id Resource.
+	 * @return int|\WP_Error Org ID (0 for a resource for every client).
+	 */
+	private static function target_org( $user_id, $project_id, $request_id, $resource_id ) {
+		if ( $project_id ) {
+			$project = Projects::get( $project_id );
+			if ( $project && Access::can_upload_to_project( $user_id, $project_id ) ) {
+				return (int) $project->org_id;
+			}
+		} elseif ( $request_id ) {
+			$request = Requests::get( $request_id );
+			if ( $request && Requests::can_edit( $user_id, $request ) ) {
+				return (int) $request->org_id;
+			}
+		} elseif ( $resource_id ) {
+			$resource = Resources::get( $resource_id );
+			if ( $resource && Access::is_staff( $user_id ) ) {
+				return (int) $resource->org_id;
+			}
+		}
+		return new \WP_Error( 'blkrm_forbidden', __( 'You can\'t upload here.', 'blkrm-portal' ), array( 'status' => 403 ) );
 	}
 
 	/**

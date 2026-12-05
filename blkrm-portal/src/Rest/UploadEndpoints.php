@@ -2,7 +2,7 @@
 /**
  * Chunked upload endpoints.
  *
- *   POST   /blkrm/v1/uploads                       start   {project_id, name, size, folder?, file_id?}
+ *   POST   /blkrm/v1/uploads                       start   {project_id|request_id|resource_id, name, size, folder?, file_id?}
  *   GET    /blkrm/v1/uploads/<id>                  status  → which chunks arrived (resume)
  *   PUT    /blkrm/v1/uploads/<id>/chunks/<index>   chunk   raw body, X-Chunk-SHA256 header
  *   POST   /blkrm/v1/uploads/<id>/complete         finish  {note?}
@@ -36,10 +36,9 @@ final class UploadEndpoints extends Controller {
 				'callback'            => array( $this, 'start' ),
 				'permission_callback' => array( $this, 'portal_user' ),
 				'args'                => array(
-					'project_id' => array(
-						'type'     => 'integer',
-						'required' => true,
-					),
+					'project_id'  => array( 'type' => 'integer' ),
+					'request_id'  => array( 'type' => 'integer' ),
+					'resource_id' => array( 'type' => 'integer' ),
 					'name'       => array(
 						'type'     => 'string',
 						'required' => true,
@@ -104,7 +103,9 @@ final class UploadEndpoints extends Controller {
 			( new UploadService() )->start(
 				get_current_user_id(),
 				array(
-					'project_id' => $request['project_id'],
+					'project_id'  => (int) $request['project_id'],
+					'request_id'  => (int) $request['request_id'],
+					'resource_id' => (int) $request['resource_id'],
 					'name'       => $request['name'],
 					'size'       => $request['size'],
 					'folder'     => (string) $request['folder'],

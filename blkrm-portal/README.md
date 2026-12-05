@@ -4,10 +4,10 @@ Password-protected client workspace for Black Room Creative. Forked from
 [WP Agency Hub](https://github.com/sethshoultes/wp-agency-hub) (GPL-2.0-or-later)
 and reworked. See [`../docs/PLAN.md`](../docs/PLAN.md) for the roadmap.
 
-**Status: Phase 2 (Home + To-dos).** Secure storage (site disk or Cloudflare R2),
+**Status: Phase 3 (Requests + Resources).** Secure storage (site disk or Cloudflare R2),
 roles, client organizations, app shell, login, the Projects Board / Grid, project
-Timeline, the Scope + Brief approval gate, the Home calendar and to-dos are done.
-Requests and proof feedback come in Phases 3–4.
+Timeline, the Scope + Brief approval gate, the Home calendar, to-dos, project
+requests and the Resources library are done. Proof feedback comes in Phase 4.
 
 ## What Phase 0 includes
 
@@ -23,6 +23,8 @@ Requests and proof feedback come in Phases 3–4.
 | **Project detail** (0.3.0) | Tabs: Overview (stage, approvals, coming up) · Timeline · To-dos · Files · Feedback · Messages · Activity. Feedback and Messages are placeholders until Phase 4. |
 | **Home** (0.4.0) | Greeting and stats (active projects, awaiting you, due in 14 days). Month calendar of milestones, phase starts, approvals waiting and to-do due dates, colored by project; click a day for a date box with *Open project* / *View timeline*. Side panels: Awaiting your approval, My to-dos, Recent activity. Clients see only their projects; staff see everything and can filter by client. |
 | **To-dos** (0.4.0) | Title, notes, project, assignee (BLKRM staff or someone on the client's team), due date, done. Staff manage them on the To-dos page and each project's To-dos tab. **Visible to client** is off by default for staff to-dos, so internal work never leaks (not in lists, the calendar or the activity feed); switched on, a to-do shows in the client's read-only "BLKRM is on it" list. To-dos assigned to a client are always visible and anyone on that team can tick them off. |
+| **Requests** (0.5.0) | Anyone on a client's team starts a project with a 3-step form (the project · goals + deliverables · timing, budget + direction), saved as a draft as they go, with file attachments (same encrypted, resumable uploads). Staff see a queue (opening a New request marks it Reviewing) with the full brief and files, and can **accept** (optionally editing the name, types, due date and scope; creates the project in Discovery, moves the files into a "From the request" folder and turns key dates into milestones), **request changes** (message required; the client gets *Update my request* and resending sets it to Reviewing) or **decline** (reason required). Every message is emailed to the requester and kept in the request's history; new and updated requests email `blkrm_portal_request_notify` (default: the site admin email). |
+| **Resources** (0.5.0) | Trainings, workshops, worksheets, templates and guides, each an uploaded file, a video (uploaded, or a YouTube / Vimeo link played in the portal) or an external link. Two shelves: *Picked for you* (shared with one client) and *Free for every client*. Kind filter chips, a NEW badge for 14 days. Staff add, edit, set the audience, publish / unpublish and see how often each was opened (every open is recorded). |
 | **Timeline** (0.3.0) | Gantt bars per stage with milestone diamonds and a "today" line; weekly ticks, monthly for long projects. Staff add, complete and remove milestones and edit phase dates. Moving a project forward fills in empty dates (the stage it leaves ends today, the next starts today). Progress = milestones done ÷ milestones, or the stage's place in the pipeline when there are none; Delivered = 100%. |
 | **Activity** (0.3.0) | Per-project feed from the audit log: stage moves, approvals, milestones, uploads. Downloads show to staff only. |
 | **Uploads** | Chunked (8 MB), resumable, SHA-256-checked per chunk, any order, retries with backoff. Files up to 2 GB by default. Extension allow-list for print formats; content sniffing blocks HTML/SVG/PHP/executables. |
@@ -106,6 +108,7 @@ site's domain is listed in that kit's settings. Until it is, the portal falls ba
 | `blkrm_portal_allowed_file_types` | see `FileTypes` | Extension → MIME allow-list |
 | `blkrm_portal_storage_adapter` | per file | Force one adapter for all files (tests) |
 | `blkrm_portal_font_css` | Adobe kit URL | Font stylesheet ('' to disable) |
+| `blkrm_portal_request_notify` | admin email | Who is emailed about new and updated requests |
 
 ## REST API (`/wp-json/blkrm/v1/`)
 
@@ -117,6 +120,10 @@ Cookie auth plus the `wp_rest` nonce. Every route re-checks access to the specif
 - `POST /projects/<id>/milestones` · `POST /milestones/<id>` (`name`, `due_date`, `status`) · `DELETE /milestones/<id>` (staff)
 - `POST /projects/<id>/phases` (`phases: {stage: {start, end}}`; staff)
 - `POST /projects/<id>/approvals` (`kind`: `scope`|`brief`; staff) · `POST /approvals/<id>` (`decision`: `approved`|`changes_requested`, `note`; anyone on the client's team, or staff on behalf)
+- `POST /requests` · `POST /requests/<id>` (form fields; client, while Draft or Changes requested) · `POST /requests/<id>/submit` (400 `blkrm_request_missing` with `data.missing`) · `DELETE /requests/<id>` (drafts) · `DELETE /requests/<id>/files/<file_id>`
+- `POST /requests/<id>/decide` (`action`: `accept`|`changes`|`decline`, `message`; accept also takes `name`, `types`, `due_date`, `scope`; staff)
+- `POST /resources` · `POST /resources/<id>` · `DELETE /resources/<id>` (`kind`, `title`, `description`, `format`, `url`, `meta`, `org_id` (0 = every client), `published`; staff)
+- `POST /uploads` takes one target: `project_id`, `request_id` (client, while the request is editable) or `resource_id` (staff)
 - `POST /me/preferences` (`theme`, `projects_view`: `board`|`grid`)
 
 ## Development

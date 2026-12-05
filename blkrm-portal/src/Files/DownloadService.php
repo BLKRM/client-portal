@@ -54,6 +54,12 @@ final class DownloadService {
 	 * @return bool
 	 */
 	public static function can_read( $user_id, $file ) {
+		if ( (int) ( $file->request_id ?? 0 ) > 0 ) {
+			return \BLKRM\Portal\Data\Requests::can_view( $user_id, \BLKRM\Portal\Data\Requests::get( (int) $file->request_id ) );
+		}
+		if ( (int) ( $file->resource_id ?? 0 ) > 0 ) {
+			return \BLKRM\Portal\Data\Resources::can_view( $user_id, \BLKRM\Portal\Data\Resources::get( (int) $file->resource_id ) );
+		}
 		if ( (int) $file->project_id > 0 ) {
 			return Access::can_view_project( $user_id, (int) $file->project_id );
 		}

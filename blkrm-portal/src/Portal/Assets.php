@@ -94,6 +94,17 @@ final class Assets {
 					'todoHidden'  => __( 'Hidden from the client.', 'blkrm-portal' ),
 					'todoDeleted' => __( 'To-do deleted.', 'blkrm-portal' ),
 					'delTodo'     => __( 'Delete this to-do?', 'blkrm-portal' ),
+					'saving'      => __( 'Saving…', 'blkrm-portal' ),
+					'draftSaved'  => __( 'Draft saved.', 'blkrm-portal' ),
+					'saveFailed'  => __( 'Couldn’t save the draft. Check your connection.', 'blkrm-portal' ),
+					/* translators: %s: list of fields */
+					'stillNeeded' => __( 'Still needed: %s.', 'blkrm-portal' ),
+					'needMsg'     => __( 'Add a message first.', 'blkrm-portal' ),
+					'delDraft'    => __( 'Discard this draft and its files?', 'blkrm-portal' ),
+					'removeFile'  => __( 'Remove this file?', 'blkrm-portal' ),
+					'delRes'      => __( 'Delete this resource and its file? Clients lose access right away.', 'blkrm-portal' ),
+					'resSaved'    => __( 'Resource saved.', 'blkrm-portal' ),
+					'waitUploads' => __( 'Wait for the uploads to finish, then send.', 'blkrm-portal' ),
 				),
 				'stages'    => \BLKRM\Portal\Data\Projects::stages(),
 			);

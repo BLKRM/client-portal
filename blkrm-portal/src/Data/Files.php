@@ -62,7 +62,7 @@ final class Files {
 	/**
 	 * Files in a project, or every project of an org, or everywhere (null).
 	 *
-	 * @param array $where project_id and/or org_id.
+	 * @param array $where project_id, org_id, request_id, resource_id.
 	 * @return object[]
 	 */
 	public static function list_for( array $where ) {
@@ -84,6 +84,16 @@ final class Files {
 		if ( isset( $where['org_id'] ) ) {
 			$sql   .= ' AND f.org_id = %d';
 			$args[] = (int) $where['org_id'];
+		}
+		// Request attachments and resource files live apart from project
+		// files until a request is accepted.
+		foreach ( array( 'request_id', 'resource_id' ) as $col ) {
+			if ( isset( $where[ $col ] ) ) {
+				$sql   .= " AND f.{$col} = %d";
+				$args[] = (int) $where[ $col ];
+			} else {
+				$sql .= " AND f.{$col} = 0";
+			}
 		}
 		$sql .= ' ORDER BY f.updated_at DESC';
 		return $wpdb->get_results( $args ? $wpdb->prepare( $sql, $args ) : $sql ); // phpcs:ignore
@@ -109,6 +119,8 @@ final class Files {
 				array(
 					'org_id'     => (int) $data['org_id'],
 					'project_id' => (int) $data['project_id'],
+					'request_id' => (int) ( $data['request_id'] ?? 0 ),
+					'resource_id' => (int) ( $data['resource_id'] ?? 0 ),
 					'folder'     => (string) ( $data['folder'] ?? '' ),
 					'name'       => (string) $data['name'],
 					'created_by' => (int) $data['user_id'],
