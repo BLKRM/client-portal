@@ -1,0 +1,26 @@
+{
+    "name": "blkrm/client-portal",
+    "description": "BLKRM Client Portal WordPress plugin (fork of sethshoultes/wp-agency-hub)",
+    "type": "wordpress-plugin",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": ">=7.4",
+        "ext-sodium": "*",
+        "ext-fileinfo": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^9.6"
+    },
+    "autoload": {
+        "psr-4": {
+            "BLKRM\\Portal\\": "src/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "lint": "find src templates tests -name '*.php' -print0 | xargs -0 -n1 php -l"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

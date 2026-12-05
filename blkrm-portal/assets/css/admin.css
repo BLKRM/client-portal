@@ -1,0 +1,6 @@
+.blkrm-admin .blkrm-form { max-width: 820px; }
+.blkrm-admin [data-blkrm-logo-preview] img { display: block; margin-bottom: 8px; }
+.blkrm-checks .blkrm-check { width: 64px; font-weight: 700; letter-spacing: .08em; }
+.blkrm-check--ok { color: #3E8A5B; }
+.blkrm-check--warn { color: #6C4500; background: #FDF7DF; }
+.blkrm-check--fail { color: #C2412D; }

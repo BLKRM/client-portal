@@ -1,0 +1,57 @@
+=== BLKRM Client Portal ===
+Contributors: blkrm
+Tags: client portal, project management, file sharing, approvals
+Requires at least: 6.4
+Tested up to: 7.1
+Requires PHP: 7.4
+Stable tag: 0.2.1
+License: GPL-2.0-or-later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Password-protected client workspace for Black Room Creative: projects, encrypted file exchange, approvals and requests.
+
+== Description ==
+
+A private, BLKRM-branded portal at /portal/ where clients sign in to follow their projects and exchange files securely.
+
+* Client organizations with seat limits; BLKRM staff role (no admin rights needed)
+* Co-branded login per client (/portal/login/client-name/)
+* Chunked, resumable uploads up to 2 GB, encrypted at rest
+* Signed, short-lived download links with access checks
+* File versions and an audit log
+* Light and dark mode
+
+Forked from WP Agency Hub by Seth Shoultes (GPL-2.0-or-later).
+
+== Installation ==
+
+1. Upload and activate.
+2. Recommended: define BLKRM_PORTAL_ENCRYPTION_KEY in wp-config.php before uploading files (see README.md).
+3. BLKRM Portal → Settings + Storage: run the storage check.
+4. Add clients, people and projects.
+
+== Changelog ==
+
+= 0.2.1 =
+* Fix: uploads to Cloudflare R2 failed with "This part couldn't be saved". R2's upload IDs are longer than the database column allowed; the column is widened and the upload now stops with a clear error if the ID can't be saved.
+
+= 0.2.0 =
+* Cloudflare R2 storage: private bucket, keys in wp-config.php, files stay encrypted by the portal before they leave the site.
+* Settings + Storage: Test R2 connection, choose where new uploads go, and Move files to R2 (verified copy, then the site copy is removed).
+* Each file version remembers where it is stored, so site and R2 files work side by side.
+* Storage check shows R2 status.
+
+= 0.1.3 =
+* Projects can have several types; new list (Brand + Strategy, Strategic Design, Digital, Digital Illustration + Art, Creative Development + Consulting).
+* Download links last 24 hours by default (1, 24 or 48 in Settings).
+* Resources tab added to the portal menu (content arrives in Phase 3).
+
+= 0.1.2 =
+* Storage check now detects folders inside wp-content as public (correct on WordPress.com, where WordPress core lives outside the site folder).
+* Empty storage folders inside the public site are moved outside it automatically when the host allows.
+
+= 0.1.1 =
+* Site administrators always get portal access (fixes missing admin menu on some hosts).
+
+= 0.1.0 =
+* Phase 0 foundation: orgs + seats, staff role, encrypted chunked storage, signed downloads, app shell, login.
