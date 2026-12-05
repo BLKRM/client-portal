@@ -4,7 +4,7 @@ Tags: client portal, project management, file sharing, approvals
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.3.1
+Stable tag: 0.4.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,6 +33,15 @@ Forked from WP Agency Hub by Seth Shoultes (GPL-2.0-or-later).
 4. Add clients, people and projects.
 
 == Changelog ==
+
+= 0.4.0 =
+* Home: greeting with active projects, items awaiting you and what's due in the next 14 days.
+* Calendar: month view of milestones, phase starts, approvals waiting and to-do due dates, colored by project. Click a day for its date box with Open project and View timeline. Staff can narrow Home to one client.
+* Home side panels: Awaiting your approval, My to-dos (tick them off in place) and Recent activity across your projects.
+* To-dos: staff add, edit, assign (BLKRM staff or someone on the client's team), date and delete to-dos, on the To-dos page or a project's To-dos tab.
+* Visible to client: BLKRM to-dos are hidden from clients by default; switch one on to show it in the client's "BLKRM is on it" list (read-only). To-dos assigned to a client are always visible, and anyone on that client's team can tick them off.
+* Hidden to-dos never appear in a client's calendar or activity feed. Project cards show an open to-do count.
+* Database update 7 (to-dos). Runs automatically.
 
 = 0.3.1 =
 * Anyone on the client's team can approve the scope of work and the creative brief, not only the account owner. The history shows who approved.

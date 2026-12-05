@@ -4,10 +4,10 @@ Password-protected client workspace for Black Room Creative. Forked from
 [WP Agency Hub](https://github.com/sethshoultes/wp-agency-hub) (GPL-2.0-or-later)
 and reworked. See [`../docs/PLAN.md`](../docs/PLAN.md) for the roadmap.
 
-**Status: Phase 1 (R2 + Projects).** Secure storage (site disk or Cloudflare R2),
+**Status: Phase 2 (Home + To-dos).** Secure storage (site disk or Cloudflare R2),
 roles, client organizations, app shell, login, the Projects Board / Grid, project
-Timeline and the Scope + Brief approval gate are done. Calendar, to-dos, requests and
-proof feedback come in Phases 2–4.
+Timeline, the Scope + Brief approval gate, the Home calendar and to-dos are done.
+Requests and proof feedback come in Phases 3–4.
 
 ## What Phase 0 includes
 
@@ -20,7 +20,9 @@ proof feedback come in Phases 2–4.
 | **Projects** | The six BLKRM stages: Discovery → Scope + Brief → Design → Proofing → Production / Print → Delivered. |
 | **Board / Grid** (0.3.0) | *Projects* shows a Board (one column per stage) or a Grid (sortable table); each person's choice is remembered. Filter by type, client (staff), stage (grid) and lead. Cards show the client logo, type, progress, next milestone, due date and an **Approval** flag. Staff drag cards between columns (or use *Move to*, which works by keyboard and on phones); clients see the board read-only. |
 | **Scope + Brief gate** (0.3.0) | A project can't move from Discovery or Scope + Brief to Design or later until the client has approved **both** the scope of work and the creative brief. Staff send each one for approval from the project's Overview; anyone on the client's team (owner or member) approves or requests changes (with a note), and the history shows who. Staff can record a decision on the client's behalf, which the history marks as such. Every send and decision is kept, with a copy of the text that was approved. Moving back is always allowed. A project *created* at a later stage (work already in progress) isn't gated. |
-| **Project detail** (0.3.0) | Tabs: Overview (stage, approvals, coming up) · Timeline · To-dos · Files · Feedback · Messages · Activity. To-dos, Feedback and Messages are placeholders until Phases 2–4. |
+| **Project detail** (0.3.0) | Tabs: Overview (stage, approvals, coming up) · Timeline · To-dos · Files · Feedback · Messages · Activity. Feedback and Messages are placeholders until Phase 4. |
+| **Home** (0.4.0) | Greeting and stats (active projects, awaiting you, due in 14 days). Month calendar of milestones, phase starts, approvals waiting and to-do due dates, colored by project; click a day for a date box with *Open project* / *View timeline*. Side panels: Awaiting your approval, My to-dos, Recent activity. Clients see only their projects; staff see everything and can filter by client. |
+| **To-dos** (0.4.0) | Title, notes, project, assignee (BLKRM staff or someone on the client's team), due date, done. Staff manage them on the To-dos page and each project's To-dos tab. **Visible to client** is off by default for staff to-dos, so internal work never leaks (not in lists, the calendar or the activity feed); switched on, a to-do shows in the client's read-only "BLKRM is on it" list. To-dos assigned to a client are always visible and anyone on that team can tick them off. |
 | **Timeline** (0.3.0) | Gantt bars per stage with milestone diamonds and a "today" line; weekly ticks, monthly for long projects. Staff add, complete and remove milestones and edit phase dates. Moving a project forward fills in empty dates (the stage it leaves ends today, the next starts today). Progress = milestones done ÷ milestones, or the stage's place in the pipeline when there are none; Delivered = 100%. |
 | **Activity** (0.3.0) | Per-project feed from the audit log: stage moves, approvals, milestones, uploads. Downloads show to staff only. |
 | **Uploads** | Chunked (8 MB), resumable, SHA-256-checked per chunk, any order, retries with backoff. Files up to 2 GB by default. Extension allow-list for print formats; content sniffing blocks HTML/SVG/PHP/executables. |

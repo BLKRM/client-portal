@@ -4,7 +4,7 @@ A password-protected client hub for **Black Room Creative (BLKRM)**: project man
 asset management, feedback + revisions, and secure file exchange. It runs as a WordPress plugin
 on blkrm.com, and the whole experience is BLKRM-branded: clients work *inside BLKRM's tool*.
 
-_Last updated: 2026-12-05 · Status: Phase 0 done; Phase 1 built (plugin 0.3.0: R2 storage + Projects), awaiting staging review_
+_Last updated: 2026-12-05 · Status: Phases 0–1 done; Phase 2 built (plugin 0.4.0: Home + To-dos), awaiting staging review_
 
 ---
 
@@ -242,7 +242,7 @@ REST route and portal page.
 | **Mockup** ✅ approved | Clickable mockup of Login, Home (calendar + date box), Projects (Board/Grid), Project detail (Timeline), To-dos, Requests form, Files, Resources; light/dark | User edits and approves the look and flow before feature code |
 | **0. Foundation** ✅ built | Fork; fix downloads; storage adapter + encryption + chunked uploads; staff role; orgs + multi-user; schema migrations; app shell + BLKRM theme + light/dark; WP.com staging spike | Secure base on WordPress.com |
 | **1. R2 + Projects** ✅ built (0.2.0 + 0.3.0) | **First: R2 storage adapter + local → R2 migration.** Then Board/Grid toggle, 6-stage pipeline, project detail, milestones, Timeline. The Scope + Brief approval gate came forward from Phase 4 (the board needs it) | Day-to-day project tracking |
-| **2. Home + To-dos** | Dashboard, calendar + date box, to-dos with visibility toggle, activity feed | At-a-glance view for both sides |
+| **2. Home + To-dos** ✅ built (0.4.0) | Dashboard, calendar + date box, to-dos with visibility toggle, activity feed | At-a-glance view for both sides |
 | **3. Requests + Resources** | 3-step intake form (multi-type), request queue with accept-with-edits / request changes / decline, accept → project; Resources library | Clients start projects themselves and get value between projects |
 | **4. Files + Feedback** | Folders, Brand Library, versions, previews, pinned comments, revision rounds, proof approvals (same history as the Scope + Brief gate, built in Phase 1) | Full asset + revision workflow |
 | **5. Hardening + Polish** | 2FA, audit viewer, notifications, Elementor widget | Production-ready |

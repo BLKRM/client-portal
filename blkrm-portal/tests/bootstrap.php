@@ -99,3 +99,13 @@ function sanitize_key( $k ) {
 function wp_parse_url( $url, $component = -1 ) {
 	return parse_url( $url, $component ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
 }
+
+function sanitize_text_field( $s ) {
+	return trim( preg_replace( '/\s+/', ' ', strip_tags( (string) $s ) ) );
+}
+function sanitize_textarea_field( $s ) {
+	return trim( strip_tags( (string) $s ) );
+}
+function rest_sanitize_boolean( $v ) {
+	return is_string( $v ) ? ! in_array( strtolower( $v ), array( '', 'false', '0' ), true ) : (bool) $v;
+}

@@ -33,6 +33,7 @@ final class Migrator {
 			4 => array( __CLASS__, 'migrate_4' ),
 			5 => array( __CLASS__, 'migrate_5' ),
 			6 => array( __CLASS__, 'migrate_6' ),
+			7 => array( __CLASS__, 'migrate_7' ),
 		);
 	}
 
@@ -112,6 +113,15 @@ final class Migrator {
 	 * approvals (the gate out of Scope + Brief), and a scope-of-work field.
 	 */
 	public static function migrate_6() {
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		dbDelta( Schema::v1() );
+	}
+
+	/**
+	 * 0.4.0: To-dos (staff and client), with a per-to-do "visible to
+	 * client" switch.
+	 */
+	public static function migrate_7() {
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		dbDelta( Schema::v1() );
 	}

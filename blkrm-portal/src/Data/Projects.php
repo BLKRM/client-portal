@@ -305,13 +305,15 @@ final class Projects {
 	 * milestone, approval flag, lead, client logo.
 	 *
 	 * @param int|null $org_id Org ID, or null for all (staff).
+	 * @param bool     $client Viewer is a client (count only to-dos they see).
 	 * @return object[]
 	 */
-	public static function board( $org_id = null ) {
+	public static function board( $org_id = null, $client = false ) {
 		$projects   = self::list_for( $org_id );
 		$ids        = array_map( static function ( $p ) { return (int) $p->id; }, $projects );
 		$milestones = Milestones::for_projects( $ids );
 		$pending    = Approvals::pending_for( $ids );
+		$todos      = Todos::open_counts( $ids, $client );
 		$names      = array();
 		foreach ( $projects as $p ) {
 			$list  = $milestones[ (int) $p->id ] ?? array();
@@ -326,6 +328,7 @@ final class Projects {
 			$p->next_name      = $next ? $next->name : '';
 			$p->next_date      = $next ? $next->due_date : null;
 			$p->needs_approval = isset( $pending[ (int) $p->id ] );
+			$p->open_todos     = $todos[ (int) $p->id ] ?? 0;
 			$p->lead_name      = $lead ? $names[ $lead ] : '';
 			$p->logo_url       = ! empty( $p->org_logo_id ) ? (string) wp_get_attachment_image_url( (int) $p->org_logo_id, 'thumbnail' ) : '';
 		}

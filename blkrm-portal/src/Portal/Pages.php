@@ -10,12 +10,14 @@ namespace BLKRM\Portal\Portal;
 use BLKRM\Portal\Audit\AuditLog;
 use BLKRM\Portal\Auth\Access;
 use BLKRM\Portal\Data\Approvals;
+use BLKRM\Portal\Data\Calendar;
 use BLKRM\Portal\Data\Files;
 use BLKRM\Portal\Data\Milestones;
 use BLKRM\Portal\Data\Phases;
 use BLKRM\Portal\Data\Timeline;
 use BLKRM\Portal\Data\Orgs;
 use BLKRM\Portal\Data\Projects;
+use BLKRM\Portal\Data\Todos;
 use BLKRM\Portal\Rest\PreferenceEndpoints;
 
 defined( 'ABSPATH' ) || exit;
@@ -51,14 +53,14 @@ final class Pages {
 
 		switch ( $route ) {
 			case 'home':
-				$ctx['title']    = __( 'Home', 'blkrm-portal' );
-				$ctx['projects'] = Projects::list_for( $scope );
-				$template        = 'home';
+				$ctx['title'] = __( 'Home', 'blkrm-portal' );
+				$ctx          = $this->home( $ctx, $scope );
+				$template     = 'home';
 				break;
 
 			case 'projects':
 				$ctx['title']    = __( 'Projects', 'blkrm-portal' );
-				$ctx['projects'] = Projects::board( $scope );
+				$ctx['projects'] = Projects::board( $scope, ! $is_staff );
 				$ctx['view']     = PreferenceEndpoints::projects_view( $user_id );
 				$template        = 'projects';
 				break;
@@ -79,7 +81,8 @@ final class Pages {
 				$ctx['history']     = Approvals::history( $pid );
 				$ctx['can_approve'] = Access::can_approve( $user_id, $pid );
 				$ctx['members']     = Orgs::members( (int) $project->org_id );
-				$ctx['activity']    = AuditLog::for_project( $pid, array_keys( self::activity_labels( $is_staff ) ) );
+				$ctx['activity']    = self::visible_events( AuditLog::for_project( $pid, array_keys( self::activity_labels( $is_staff ) ), 80 ), $is_staff, 40 );
+				$ctx['todos']       = Todos::query( array( 'project_id' => $pid, 'client' => ! $is_staff, 'done_days' => 30 ) );
 				$ctx['timeline']    = Timeline::build( $ctx['phases'], $ctx['milestones'], $project->start_date, $project->due_date, current_time( 'Y-m-d' ) );
 				$done               = count( array_filter( $ctx['milestones'], static function ( $m ) { return Milestones::DONE === $m->status; } ) );
 				$ctx['progress']    = Projects::progress( $project->stage, $done, count( $ctx['milestones'] ) );
@@ -96,10 +99,14 @@ final class Pages {
 				break;
 
 			case 'todos':
+				$ctx['title'] = __( 'To-dos', 'blkrm-portal' );
+				$ctx          = $this->todos( $ctx, $scope );
+				$template     = 'todos';
+				break;
+
 			case 'requests':
 			case 'resources':
 				$titles       = array(
-					'todos'     => __( 'To-dos', 'blkrm-portal' ),
 					'requests'  => __( 'Requests', 'blkrm-portal' ),
 					'resources' => __( 'Resources', 'blkrm-portal' ),
 				);
@@ -113,6 +120,116 @@ final class Pages {
 		}
 
 		$this->output( $template, $ctx );
+	}
+
+	/**
+	 * Home: stats, calendar month, approvals waiting, my to-dos, activity.
+	 *
+	 * @param array    $ctx   Context.
+	 * @param int|null $scope Client's org, or null for staff.
+	 * @return array
+	 */
+	private function home( array $ctx, $scope ) {
+		$user_id = get_current_user_id();
+		$client  = ! $ctx['is_staff'];
+		$today   = current_time( 'Y-m-d' );
+		// Staff can narrow everything to one client.
+		$filter = 0;
+		if ( ! $client && isset( $_GET['client'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			$filter = absint( $_GET['client'] ); // phpcs:ignore WordPress.Security.NonceVerification
+			$filter = $filter && Orgs::get( $filter ) ? $filter : 0;
+			$scope  = $filter ? $filter : null;
+		}
+		$month    = Calendar::month( isset( $_GET['month'] ) ? sanitize_text_field( wp_unslash( $_GET['month'] ) ) : '', $today ); // phpcs:ignore WordPress.Security.NonceVerification
+		$projects = Projects::list_for( $scope );
+		$ids      = array_map( static function ( $p ) { return (int) $p->id; }, $projects );
+		$names    = array();
+		foreach ( $projects as $p ) {
+			$names[ (int) $p->id ] = $p;
+		}
+		$grid    = Calendar::grid( $month, $today );
+		$soon    = Timeline::add_days( $today, 14 );
+		$waiting = Approvals::waiting( $ids );
+		foreach ( $waiting as $a ) {
+			$a->project = $names[ (int) $a->project_id ] ?? null;
+		}
+		$upcoming = array_filter(
+			Calendar::items( $projects, $client, $today, $soon ),
+			static function ( $it ) { return in_array( $it['kind'], array( 'milestone', 'todo' ), true ) && ! $it['done']; }
+		);
+		$mine = Todos::query(
+			array(
+				'org_id'      => $scope,
+				'assignee_id' => $user_id,
+				'open_only'   => true,
+			)
+		);
+
+		$ctx['projects'] = $projects;
+		$ctx['today']    = $today;
+		$ctx['month']    = $month;
+		$ctx['grid']     = $grid;
+		$ctx['days']     = Calendar::by_day( Calendar::items( $projects, $client, $grid['from'], $grid['until'] ), $grid['from'], $grid['until'] );
+		$ctx['waiting']  = array_values( array_filter( $waiting, static function ( $a ) { return null !== $a->project; } ) );
+		$ctx['mine']     = $mine;
+		$ctx['upcoming'] = count( $upcoming );
+		$ctx['filter']   = $filter;
+		$ctx['orgs']     = $client ? array() : Orgs::all();
+		$ctx['activity'] = self::visible_events( AuditLog::for_org( $scope, array_keys( self::activity_labels( ! $client ) ), 40 ), ! $client, 8 );
+		return $ctx;
+	}
+
+	/**
+	 * To-dos page. Clients: their team's to-dos and what BLKRM shared.
+	 * Staff: every to-do, filterable by client, with the add form.
+	 *
+	 * @param array    $ctx   Context.
+	 * @param int|null $scope Client's org, or null for staff.
+	 * @return array
+	 */
+	private function todos( array $ctx, $scope ) {
+		$client = ! $ctx['is_staff'];
+		$filter = 0;
+		if ( ! $client && isset( $_GET['client'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			$filter = absint( $_GET['client'] ); // phpcs:ignore WordPress.Security.NonceVerification
+			$filter = $filter && Orgs::get( $filter ) ? $filter : 0;
+			$scope  = $filter ? $filter : null;
+		}
+		$ctx['filter']   = $filter;
+		$ctx['orgs']     = $client ? array() : Orgs::all();
+		$ctx['todos']    = Todos::query(
+			array(
+				'org_id'    => $scope,
+				'client'    => $client,
+				'done_days' => 14,
+			)
+		);
+		$ctx['projects'] = $client ? array() : array_values( array_filter( Projects::list_for( $scope ), static function ( $p ) { return 'delivered' !== $p->stage; } ) );
+		return $ctx;
+	}
+
+	/**
+	 * Drop events a client mustn't see (internal to-dos) and cap the list.
+	 *
+	 * @param object[] $events   Audit rows, newest first.
+	 * @param bool     $is_staff Viewer is staff.
+	 * @param int      $limit    Max rows.
+	 * @return object[]
+	 */
+	public static function visible_events( array $events, $is_staff, $limit ) {
+		if ( ! $is_staff ) {
+			$events = array_filter(
+				$events,
+				static function ( $e ) {
+					if ( 0 !== strpos( (string) $e->action, 'todo_' ) ) {
+						return true;
+					}
+					$d = json_decode( (string) $e->details, true );
+					return is_array( $d ) && ! empty( $d['visible'] );
+				}
+			);
+		}
+		return array_slice( array_values( $events ), 0, $limit );
 	}
 
 	/**
@@ -175,11 +292,18 @@ final class Pages {
 			'approval_requested'         => __( 'sent the %s for approval', 'blkrm-portal' ),
 			'approval_approved'          => __( 'approved the %s', 'blkrm-portal' ),
 			'approval_changes_requested' => __( 'requested changes to the %s', 'blkrm-portal' ),
+			'todo_added'                 => __( 'added the to-do “%s”', 'blkrm-portal' ),
+			'todo_updated'               => __( 'updated the to-do “%s”', 'blkrm-portal' ),
+			'todo_done'                  => __( 'completed “%s”', 'blkrm-portal' ),
+			'todo_reopened'              => __( 'reopened “%s”', 'blkrm-portal' ),
+			'todo_deleted'               => __( 'removed the to-do “%s”', 'blkrm-portal' ),
 			'file_uploaded'              => __( 'uploaded %s', 'blkrm-portal' ),
 			'file_deleted'               => __( 'deleted %s', 'blkrm-portal' ),
 		);
 		if ( $is_staff ) {
 			$labels['file_downloaded'] = __( 'downloaded %s', 'blkrm-portal' );
+			$labels['todo_shared']     = __( 'made “%s” visible to the client', 'blkrm-portal' );
+			$labels['todo_hidden']     = __( 'hid “%s” from the client', 'blkrm-portal' );
 		}
 		return $labels;
 	}
@@ -238,6 +362,11 @@ final class Pages {
 			'trash'  => '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"/>',
 			'arrows' => '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>',
 			'diamond' => '<path d="m12 3 9 9-9 9-9-9z"/>',
+			'prev'    => '<path d="m15 6-6 6 6 6"/>',
+			'next'    => '<path d="m9 6 6 6-6 6"/>',
+			'close'   => '<path d="M6 6l12 12M18 6 6 18"/>',
+			'eye'     => '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+			'info'    => '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
 		);
 		$inner = isset( $paths[ $name ] ) ? $paths[ $name ] : '';
 		return sprintf(

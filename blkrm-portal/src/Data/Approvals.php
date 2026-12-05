@@ -135,6 +135,23 @@ final class Approvals {
 	}
 
 	/**
+	 * Approvals waiting on the client (latest per project + kind), oldest
+	 * request first.
+	 *
+	 * @param int[] $ids Project IDs.
+	 * @return object[] Rows with project_id, kind, requested_at.
+	 */
+	public static function waiting( array $ids ) {
+		global $wpdb;
+		$ids = array_values( array_filter( array_map( 'intval', $ids ) ) );
+		if ( ! $ids ) {
+			return array();
+		}
+		$t = Schema::table( 'approvals' );
+		return (array) $wpdb->get_results( "SELECT a.* FROM {$t} a JOIN (SELECT MAX(id) AS id FROM {$t} WHERE project_id IN (" . implode( ',', $ids ) . ") GROUP BY project_id, kind) l ON l.id = a.id WHERE a.status = '" . self::IN_REVIEW . "' ORDER BY a.requested_at ASC" ); // phpcs:ignore
+	}
+
+	/**
 	 * Send the scope or brief to the client for approval.
 	 *
 	 * @param object $project Project.

@@ -88,6 +88,12 @@ final class Assets {
 					'shown'     => __( 'Showing %1$d of %2$d', 'blkrm-portal' ),
 					'delMs'     => __( 'Remove this milestone?', 'blkrm-portal' ),
 					'needNote'  => __( 'Tell us what to change.', 'blkrm-portal' ),
+					'todoDone'    => __( 'Marked done.', 'blkrm-portal' ),
+					'todoOpen'    => __( 'Reopened.', 'blkrm-portal' ),
+					'todoShown'   => __( 'Now visible to the client.', 'blkrm-portal' ),
+					'todoHidden'  => __( 'Hidden from the client.', 'blkrm-portal' ),
+					'todoDeleted' => __( 'To-do deleted.', 'blkrm-portal' ),
+					'delTodo'     => __( 'Delete this to-do?', 'blkrm-portal' ),
 				),
 				'stages'    => \BLKRM\Portal\Data\Projects::stages(),
 			);

@@ -2,7 +2,7 @@
 /**
  * Project detail: header, approval banner, and tabs
  * (Overview · Timeline · To-dos · Files · Feedback · Messages · Activity).
- * To-dos, Feedback and Messages arrive in later phases.
+ * Feedback and Messages arrive in later phases.
  *
  * @package BLKRM\Portal
  *
@@ -30,6 +30,7 @@ $statuses  = Approvals::statuses();
 $approvals = $ctx['approvals'];
 $waiting   = array_filter( $approvals, static function ( $a ) { return $a && Approvals::IN_REVIEW === $a->status; } );
 $tl        = $ctx['timeline'];
+$open_todos = count( array_filter( $ctx['todos'], static function ( $t ) { return \BLKRM\Portal\Data\Todos::OPEN === $t->status; } ) );
 $admin_url = admin_url( 'admin.php?page=blkrm-portal-projects&project=' . $pid );
 
 $tabs = array(
@@ -125,7 +126,7 @@ $decide = static function ( $a ) use ( $is_staff ) {
 <div class="tabs" data-blkrm-tabs>
 	<div class="tabs__list" role="tablist" aria-label="<?php esc_attr_e( 'Project sections', 'blkrm-portal' ); ?>">
 		<?php foreach ( $tabs as $tk => $tl_label ) : ?>
-			<a class="tabs__tab" role="tab" id="tab-<?php echo esc_attr( $tk ); ?>" href="#<?php echo esc_attr( $tk ); ?>" aria-controls="panel-<?php echo esc_attr( $tk ); ?>" aria-selected="<?php echo 'overview' === $tk ? 'true' : 'false'; ?>"<?php echo 'overview' === $tk ? '' : ' tabindex="-1"'; ?>><?php echo esc_html( $tl_label ); ?><?php echo 'files' === $tk && $ctx['files'] ? ' <span class="tabs__n">' . count( $ctx['files'] ) . '</span>' : ''; ?></a>
+			<a class="tabs__tab" role="tab" id="tab-<?php echo esc_attr( $tk ); ?>" href="#<?php echo esc_attr( $tk ); ?>" aria-controls="panel-<?php echo esc_attr( $tk ); ?>" aria-selected="<?php echo 'overview' === $tk ? 'true' : 'false'; ?>"<?php echo 'overview' === $tk ? '' : ' tabindex="-1"'; ?>><?php echo esc_html( $tl_label ); ?><?php echo 'files' === $tk && $ctx['files'] ? ' <span class="tabs__n">' . count( $ctx['files'] ) . '</span>' : ''; ?><?php echo 'todos' === $tk && $open_todos ? ' <span class="tabs__n">' . (int) $open_todos . '</span>' : ''; ?></a>
 		<?php endforeach; ?>
 	</div>
 
@@ -358,9 +359,16 @@ $decide = static function ( $a ) use ( $is_staff ) {
 		<?php endif; ?>
 	</section>
 
-	<?php /* ---------- To-dos (Phase 2) ---------- */ ?>
-	<section class="tabs__panel" role="tabpanel" id="panel-todos" aria-labelledby="tab-todos">
-		<div class="panel panel--pad"><p class="muted"><?php esc_html_e( 'To-dos for this project arrive with the next update.', 'blkrm-portal' ); ?></p></div>
+	<?php /* ---------- To-dos ---------- */ ?>
+	<section class="tabs__panel stack" role="tabpanel" id="panel-todos" aria-labelledby="tab-todos">
+		<?php
+		$tv_todos    = $ctx['todos'];
+		$tv_is_staff = $is_staff;
+		$tv_project  = false;
+		$tv_projects = array();
+		$tv_fixed    = $project;
+		include BLKRM_PORTAL_DIR . 'templates/parts/todos.php';
+		?>
 	</section>
 
 	<?php /* ---------- Files ---------- */ ?>

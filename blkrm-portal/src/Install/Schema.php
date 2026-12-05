@@ -33,7 +33,7 @@ final class Schema {
 	public static function tables() {
 		return array_map(
 			array( __CLASS__, 'table' ),
-			array( 'orgs', 'org_members', 'projects', 'milestones', 'files', 'file_versions', 'uploads', 'audit_log', 'phases', 'approvals' )
+			array( 'orgs', 'org_members', 'projects', 'milestones', 'files', 'file_versions', 'uploads', 'audit_log', 'phases', 'approvals', 'todos' )
 		);
 	}
 
@@ -56,6 +56,7 @@ final class Schema {
 		$audit       = self::table( 'audit_log' );
 		$phases      = self::table( 'phases' );
 		$approvals   = self::table( 'approvals' );
+		$todos       = self::table( 'todos' );
 
 		return "CREATE TABLE {$orgs} (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -204,6 +205,28 @@ CREATE TABLE {$approvals} (
   note text NULL,
   PRIMARY KEY  (id),
   KEY project_kind (project_id,kind)
+) {$c};
+CREATE TABLE {$todos} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  org_id bigint(20) unsigned NOT NULL,
+  project_id bigint(20) unsigned NOT NULL,
+  title varchar(255) NOT NULL DEFAULT '',
+  notes text NULL,
+  assignee_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  for_client tinyint(1) NOT NULL DEFAULT 0,
+  visible_to_client tinyint(1) NOT NULL DEFAULT 0,
+  due_date date DEFAULT NULL,
+  status varchar(20) NOT NULL DEFAULT 'open',
+  created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+  completed_by bigint(20) unsigned NOT NULL DEFAULT 0,
+  completed_at datetime DEFAULT NULL,
+  created_at datetime NOT NULL,
+  updated_at datetime NOT NULL,
+  PRIMARY KEY  (id),
+  KEY org_id (org_id),
+  KEY project_id (project_id),
+  KEY assignee_id (assignee_id),
+  KEY due_date (due_date)
 ) {$c};";
 	}
 }

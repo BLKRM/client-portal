@@ -10,6 +10,8 @@
  * - Projects: Board / Grid toggle (remembered per user), filters, grid
  *   sorting, and for staff drag-and-drop (or "Move to") between stages.
  * - Project detail: tabs, milestones, phase dates and Scope + Brief approvals.
+ * - Home: month calendar with a date box per day.
+ * - To-dos: tick done, "Visible to client" switch, inline edit, add form.
  */
 (function () {
 	'use strict';
@@ -630,9 +632,178 @@
 		}
 	});
 
+
+	/* ---------- Filters that submit on change ---------- */
+	document.addEventListener('change', function (e) {
+		var form = e.target.closest('form[data-blkrm-autosubmit]');
+		if (form && e.target.matches('select')) { form.submit(); }
+	});
+
+	/* ---------- Home calendar: date box ---------- */
+	function initCalendar(cal) {
+		var open = null; // { cell, box }
+
+		function close(restoreFocus) {
+			if (!open) { return; }
+			open.box.hidden = true;
+			open.cell.setAttribute('aria-expanded', 'false');
+			open.cell.classList.remove('is-selected');
+			if (restoreFocus) { open.cell.focus(); }
+			open = null;
+		}
+
+		function place(cell, box) {
+			var body = cal.querySelector('.cal__body');
+			if (window.matchMedia('(max-width: 720px)').matches) {
+				box.style.left = ''; box.style.top = ''; box.classList.add('is-sheet');
+				return;
+			}
+			box.classList.remove('is-sheet');
+			var b = body.getBoundingClientRect();
+			var c = cell.getBoundingClientRect();
+			var w = box.offsetWidth;
+			var left = c.right - b.left + 8;
+			if (left + w > b.width) { left = c.left - b.left - w - 8; }
+			left = Math.max(0, Math.min(left, b.width - w));
+			var top = Math.max(0, Math.min(c.top - b.top, body.offsetHeight - box.offsetHeight));
+			box.style.left = left + 'px';
+			box.style.top = top + 'px';
+		}
+
+		cal.addEventListener('click', function (e) {
+			if (e.target.closest('[data-daybox-close]')) { close(true); return; }
+			var cell = e.target.closest('button[data-day]');
+			if (!cell) { return; }
+			var same = open && open.cell === cell;
+			close(false);
+			if (same) { return; }
+			var box = cal.querySelector('[data-daybox="' + cell.getAttribute('data-day') + '"]');
+			if (!box) { return; }
+			box.hidden = false;
+			cell.setAttribute('aria-expanded', 'true');
+			cell.classList.add('is-selected');
+			place(cell, box);
+			open = { cell: cell, box: box };
+			var first = box.querySelector('a, button');
+			if (first) { first.focus({ preventScroll: true }); }
+			if (box.classList.contains('is-sheet')) { box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+		});
+		document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && open) { close(true); } });
+		document.addEventListener('click', function (e) {
+			if (open && !open.box.contains(e.target) && !e.target.closest('button[data-day]')) { close(false); }
+		});
+		window.addEventListener('resize', function () { if (open) { place(open.cell, open.box); } });
+	}
+
+	/* ---------- To-dos ---------- */
+	function todoId(el) { var li = el.closest('[data-todo]'); return li ? li.getAttribute('data-todo') : null; }
+
+	document.addEventListener('change', function (e) {
+		var cb = e.target.closest('[data-blkrm-todo-done]');
+		if (cb) {
+			var li = cb.closest('[data-todo]');
+			cb.disabled = true;
+			api('POST', 'todos/' + todoId(cb), { status: cb.checked ? 'done' : 'open' })
+				.then(function () {
+					cb.disabled = false;
+					li.classList.toggle('is-done', cb.checked);
+					toast(cb.checked ? (t.todoDone || 'Done.') : (t.todoOpen || 'Reopened.'));
+				})
+				.catch(function (err) { cb.checked = !cb.checked; cb.disabled = false; toast(err.message, true); });
+			return;
+		}
+		var form = e.target.closest('[data-blkrm-todo-add]');
+		if (form) { syncAddForm(form); }
+	});
+
+	document.addEventListener('click', function (e) {
+		var sw = e.target.closest('[data-blkrm-todo-vis]');
+		if (sw) {
+			var on = sw.getAttribute('aria-checked') !== 'true';
+			sw.disabled = true;
+			api('POST', 'todos/' + todoId(sw), { visible_to_client: on })
+				.then(function () {
+					sw.disabled = false;
+					sw.setAttribute('aria-checked', on ? 'true' : 'false');
+					var txt = sw.querySelector('.switch__text');
+					txt.textContent = txt.getAttribute(on ? 'data-on' : 'data-off');
+					toast(on ? (t.todoShown || 'Now visible to the client.') : (t.todoHidden || 'Hidden from the client.'));
+				})
+				.catch(function (err) { sw.disabled = false; toast(err.message, true); });
+			return;
+		}
+		var ed = e.target.closest('[data-blkrm-todo-edit]');
+		if (ed) {
+			var li = ed.closest('[data-todo]');
+			var f = li.querySelector('.todo__edit');
+			var btn = li.querySelector('.todo__act [data-blkrm-todo-edit]');
+			f.hidden = !f.hidden;
+			btn.setAttribute('aria-expanded', f.hidden ? 'false' : 'true');
+			li.classList.toggle('is-editing', !f.hidden);
+			if (!f.hidden) { f.elements.title.focus(); } else { btn.focus(); }
+			return;
+		}
+		var del = e.target.closest('[data-blkrm-todo-delete]');
+		if (del) {
+			if (!window.confirm(t.delTodo || 'Delete this to-do?')) { return; }
+			del.disabled = true;
+			var row = del.closest('[data-todo]');
+			api('DELETE', 'todos/' + todoId(del))
+				.then(function () { row.parentNode.removeChild(row); toast(t.todoDeleted || 'Deleted.'); })
+				.catch(function (err) { del.disabled = false; toast(err.message, true); });
+		}
+	});
+
+	document.addEventListener('submit', function (e) {
+		var form = e.target;
+		if (form.matches('[data-blkrm-todo-save]')) {
+			e.preventDefault();
+			busy(form, true);
+			api('POST', 'todos/' + todoId(form), {
+				title: form.elements.title.value,
+				assignee_id: Number(form.elements.assignee_id.value),
+				due_date: form.elements.due_date.value,
+				notes: form.elements.notes.value
+			}).then(reload).catch(function (err) { busy(form, false); toast(err.message, true); });
+		} else if (form.matches('[data-blkrm-todo-add]')) {
+			e.preventDefault();
+			busy(form, true);
+			api('POST', 'todos', {
+				project_id: Number(form.elements.project_id.value),
+				title: form.elements.title.value,
+				assignee_id: Number(form.elements.assignee_id.value),
+				due_date: form.elements.due_date.value,
+				visible_to_client: form.elements.visible_to_client.checked
+			}).then(reload).catch(function (err) { busy(form, false); syncAddForm(form); toast(err.message, true); });
+		}
+	});
+
+	// Offer only the chosen project's team; a client assignee is always visible.
+	function syncAddForm(form) {
+		var pick = form.elements.project_id;
+		var opt = pick.tagName === 'SELECT' ? pick.options[pick.selectedIndex] : pick;
+		var org = opt && opt.getAttribute('data-org');
+		var who = form.elements.assignee_id;
+		$all('optgroup', who).forEach(function (g) {
+			var ok = g.getAttribute('data-org') === '0' || g.getAttribute('data-org') === org;
+			g.hidden = !ok;
+			$all('option', g).forEach(function (o) { o.disabled = !ok; });
+		});
+		if (who.selectedOptions[0] && who.selectedOptions[0].disabled) { who.value = '0'; }
+		var sel = who.selectedOptions[0];
+		var isClient = sel && sel.getAttribute('data-kind') === 'client';
+		var vis = form.elements.visible_to_client;
+		if (isClient) { vis.checked = true; }
+		vis.disabled = isClient;
+		var btn = form.querySelector('button[type="submit"]');
+		btn.textContent = btn.getAttribute(vis.checked ? 'data-label-visible' : 'data-label-hidden');
+	}
+
 	document.addEventListener('DOMContentLoaded', function () {
 		Array.prototype.forEach.call(document.querySelectorAll('[data-blkrm-uploader]'), initUploader);
 		$all('[data-blkrm-board]').forEach(initBoard);
 		$all('[data-blkrm-tabs]').forEach(initTabs);
+		$all('[data-blkrm-cal]').forEach(initCalendar);
+		$all('[data-blkrm-todo-add]').forEach(syncAddForm);
 	});
 })();

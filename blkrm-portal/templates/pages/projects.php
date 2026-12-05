@@ -155,6 +155,9 @@ $logo = static function ( $p ) {
 							<?php endif; ?>
 							<div class="card__foot">
 								<span class="card__meta" title="<?php esc_attr_e( 'Due', 'blkrm-portal' ); ?>"><?php echo Pages::icon( 'cal', 14 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php echo esc_html( Pages::short_date( $p->due_date ) ); ?></span>
+								<?php if ( $p->open_todos ) : ?>
+									<span class="card__meta" title="<?php esc_attr_e( 'Open to-dos', 'blkrm-portal' ); ?>"><?php echo Pages::icon( 'check', 14 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php echo (int) $p->open_todos; ?><span class="sr-only"> <?php esc_html_e( 'open to-dos', 'blkrm-portal' ); ?></span></span>
+								<?php endif; ?>
 								<?php if ( $is_staff ) : ?>
 									<label class="card__move">
 										<span class="sr-only"><?php echo esc_html( sprintf( /* translators: %s: project name */ __( 'Move %s to', 'blkrm-portal' ), $p->name ) ); ?></span>

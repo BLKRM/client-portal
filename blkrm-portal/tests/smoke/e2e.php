@@ -269,6 +269,56 @@ if ( $p_scope ) {
 	check( false !== strpos( $b['body'], 'data-blkrm-board>' ), 'back to Board' );
 }
 
+echo "== To-dos (visibility, permissions) + Home\n";
+list( $tnonce, $tpage ) = rest_nonce( $base, $alex, $p_mine );
+list( $snonce2 ) = rest_nonce( $base, $sam, $p_other );
+preg_match( '/<option value="(\d+)" data-kind="client"[^>]*>Maya/', $tpage['body'], $m );
+$maya_id = (int) ( $m[1] ?? 0 );
+preg_match( '/<option value="(\d+)" data-kind="staff"[^>]*>Alex/', $tpage['body'], $m );
+$alex_id = (int) ( $m[1] ?? 0 );
+check( $maya_id && $alex_id, 'staff project tab offers staff and the client team as assignees' );
+$sam_page = http( $alex, 'GET', "$base/portal/project/$p_other/" );
+preg_match( '/<option value="(\d+)" data-kind="client"[^>]*>Sam/', $sam_page['body'], $m );
+$sam_id = (int) ( $m[1] ?? 0 );
+
+$ctd = api( $base, $maya, $nonce, 'POST', 'todos', array( 'project_id' => $p_mine, 'title' => 'x' ) );
+check( 403 === $ctd['code'], 'client cannot create to-dos' );
+$wrong = api( $base, $alex, $tnonce, 'POST', 'todos', array( 'project_id' => $p_mine, 'title' => 'E2E wrong team', 'assignee_id' => $sam_id ) );
+check( 400 === $wrong['code'], 'cannot assign to someone on another client\'s team' );
+$hid = api( $base, $alex, $tnonce, 'POST', 'todos', array( 'project_id' => $p_mine, 'title' => 'E2E internal secret', 'assignee_id' => $alex_id, 'due_date' => '2026-12-09' ) );
+check( 201 === $hid['code'] && false === $hid['json']['visible_to_client'], 'staff to-do is hidden by default' );
+$hid_id = (int) ( $hid['json']['id'] ?? 0 );
+$cli = api( $base, $alex, $tnonce, 'POST', 'todos', array( 'project_id' => $p_mine, 'title' => 'E2E client task', 'assignee_id' => $maya_id, 'due_date' => '2026-12-10' ) );
+check( 201 === $cli['code'] && true === $cli['json']['for_client'], 'to-do assigned to a client is marked for the client' );
+$cli_id = (int) ( $cli['json']['id'] ?? 0 );
+
+$ct = http( $maya, 'GET', "$base/portal/todos/" );
+check( false !== strpos( $ct['body'], 'E2E client task' ) && false === strpos( $ct['body'], 'E2E internal secret' ), 'client sees their task, not the hidden staff one' );
+$ch = http( $maya, 'GET', "$base/portal/" );
+check( false === strpos( $ch['body'], 'E2E internal secret' ), 'hidden to-do is not on the client\'s calendar or activity feed' );
+check( false !== strpos( $ch['body'], 'data-blkrm-cal' ) && false !== strpos( $ch['body'], 'E2E client task' ), 'client Home shows the calendar and their to-do' );
+$peek = api( $base, $maya, $nonce, 'POST', "todos/$hid_id", array( 'status' => 'done' ) );
+check( 404 === $peek['code'], 'client cannot touch a hidden to-do (404)' );
+
+$vis = api( $base, $alex, $tnonce, 'POST', "todos/$hid_id", array( 'visible_to_client' => true ) );
+check( 200 === $vis['code'] && true === $vis['json']['visible_to_client'], 'staff switches on Visible to client' );
+$ct2 = http( $maya, 'GET', "$base/portal/todos/" );
+check( false !== strpos( $ct2['body'], 'E2E internal secret' ), 'it now shows under "BLKRM is on it"' );
+$ro = api( $base, $maya, $nonce, 'POST', "todos/$hid_id", array( 'status' => 'done' ) );
+check( 403 === $ro['code'], 'shared BLKRM to-dos are read-only for clients' );
+$edit = api( $base, $maya, $nonce, 'POST', "todos/$cli_id", array( 'status' => 'done', 'title' => 'hacked' ) );
+check( 200 === $edit['code'] && 'done' === $edit['json']['status'] && 'E2E client task' === $edit['json']['title'], 'client ticks their task (and cannot rename it)' );
+$other_t = api( $base, $sam, $snonce2, 'POST', "todos/$cli_id", array( 'status' => 'open' ) );
+check( 404 === $other_t['code'], 'another client cannot see the to-do (404)' );
+$sh = http( $alex, 'GET', "$base/portal/?client=999999&month=2026-12" );
+check( 200 === $sh['code'] && false !== strpos( $sh['body'], 'December 2026' ), 'staff Home renders a chosen month (bad client filter ignored)' );
+$cdel = api( $base, $maya, $nonce, 'DELETE', "todos/$cli_id" );
+check( 403 === $cdel['code'], 'client cannot delete to-dos' );
+foreach ( array( $hid_id, $cli_id ) as $tid ) {
+	$d = api( $base, $alex, $tnonce, 'DELETE', "todos/$tid" );
+}
+check( 200 === $d['code'], 'staff deletes to-dos' );
+
 echo "== Sign out\n";
 $home = http( $maya, 'GET', "$base/portal/" );
 preg_match( '#href="([^"]*/portal/logout/[^"]*)"#', $home['body'], $m );

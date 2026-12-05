@@ -74,6 +74,33 @@ final class AuditLog {
 	}
 
 	/**
+	 * Recent project events across an org (or every org, for staff), with
+	 * the actor's and the project's names. Newest first.
+	 *
+	 * @param int|null $org_id  Org ID, or null for all.
+	 * @param string[] $actions Only these actions.
+	 * @param int      $limit   Max rows.
+	 * @return object[]
+	 */
+	public static function for_org( $org_id, array $actions, $limit = 20 ) {
+		global $wpdb;
+		if ( ! $actions ) {
+			return array();
+		}
+		$t     = Schema::table( 'audit_log' );
+		$p     = Schema::table( 'projects' );
+		$in    = implode( ',', array_fill( 0, count( $actions ), '%s' ) );
+		$where = "a.project_id > 0 AND a.action IN ({$in})";
+		$args  = array_values( $actions );
+		if ( null !== $org_id ) {
+			$where .= ' AND a.org_id = %d';
+			$args[] = (int) $org_id;
+		}
+		$args[] = (int) $limit;
+		return (array) $wpdb->get_results( $wpdb->prepare( "SELECT a.id, a.user_id, a.project_id, a.action, a.details, a.created_at, u.display_name, p.name AS project_name FROM {$t} a LEFT JOIN {$wpdb->users} u ON u.ID = a.user_id JOIN {$p} p ON p.id = a.project_id WHERE {$where} ORDER BY a.id DESC LIMIT %d", $args ) ); // phpcs:ignore
+	}
+
+	/**
 	 * Client IP (REMOTE_ADDR only; proxies' headers are spoofable).
 	 *
 	 * @return string
