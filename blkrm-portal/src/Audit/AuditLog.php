@@ -55,6 +55,25 @@ final class AuditLog {
 	}
 
 	/**
+	 * Events for one project (newest first), with the actor's name.
+	 *
+	 * @param int      $project_id Project ID.
+	 * @param string[] $actions    Only these actions.
+	 * @param int      $limit      Max rows.
+	 * @return object[]
+	 */
+	public static function for_project( $project_id, array $actions, $limit = 40 ) {
+		global $wpdb;
+		if ( ! $actions ) {
+			return array();
+		}
+		$t    = Schema::table( 'audit_log' );
+		$in   = implode( ',', array_fill( 0, count( $actions ), '%s' ) );
+		$args = array_merge( array( (int) $project_id ), array_values( $actions ), array( (int) $limit ) );
+		return (array) $wpdb->get_results( $wpdb->prepare( "SELECT a.id, a.user_id, a.action, a.details, a.created_at, u.display_name FROM {$t} a LEFT JOIN {$wpdb->users} u ON u.ID = a.user_id WHERE a.project_id = %d AND a.action IN ({$in}) ORDER BY a.id DESC LIMIT %d", $args ) ); // phpcs:ignore
+	}
+
+	/**
 	 * Client IP (REMOTE_ADDR only; proxies' headers are spoofable).
 	 *
 	 * @return string

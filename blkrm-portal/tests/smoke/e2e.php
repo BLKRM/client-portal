@@ -5,7 +5,11 @@
  * surface: login, chunked + resumed upload, downloads with Range, and
  * isolation between client organizations.
  *
- * Usage: php tests/smoke/e2e.php http://127.0.0.1:8899 <project_id_org_a> <project_id_org_b>
+ * Usage: php tests/smoke/e2e.php http://127.0.0.1:8899 <project_id_org_a> <project_id_org_b> [<scope_project_org_a>]
+ *
+ * The optional third project (org A, with a scope of work and a brief
+ * written) runs the Projects board checks: stage moves, the Scope + Brief
+ * approval gate, milestones, phase dates and the Board/Grid preference.
  *
  * @package BLKRM\Portal
  */
@@ -13,6 +17,7 @@
 $base   = rtrim( $argv[1] ?? 'http://127.0.0.1:8899', '/' );
 $p_mine = (int) ( $argv[2] ?? 1 );
 $p_other = (int) ( $argv[3] ?? 2 );
+$p_scope = (int) ( $argv[4] ?? 0 );
 $fails  = 0;
 $tmp    = sys_get_temp_dir() . '/blkrm-e2e-' . getmypid();
 @mkdir( $tmp );
@@ -86,7 +91,7 @@ list( $alex ) = login( $base, 'alex', 'pass-alex' );
 
 echo "== Pages + isolation\n";
 list( $nonce, $page ) = rest_nonce( $base, $maya, $p_mine );
-check( 200 === $page['code'] && false !== strpos( $page['body'], 'PATIENT WELCOME KIT' ), 'client sees own project' );
+check( 200 === $page['code'] && false !== stripos( $page['body'], 'Patient Welcome Kit' ), 'client sees own project' );
 check( false === strpos( $page['body'], 'wp-content/themes' ), 'portal page loads no theme assets' );
 $other = http( $maya, 'GET', "$base/portal/project/$p_other/" );
 check( 404 === $other['code'], 'client gets 404 for another client\'s project' );
@@ -172,6 +177,99 @@ $cross = api( $base, $maya, $nonce, 'POST', 'uploads', array( 'project_id' => $p
 check( 403 === $cross['code'], 'client cannot upload into another client\'s project' );
 $nononce = api( $base, $maya, 'bad', 'POST', 'uploads', array( 'project_id' => $p_mine, 'name' => 'x.pdf', 'size' => 10 ) );
 check( in_array( $nononce['code'], array( 401, 403 ), true ), 'REST calls without a valid nonce are refused' );
+
+if ( $p_scope ) {
+	echo "== Projects board + Scope/Brief gate\n";
+	list( $jordan ) = login( $base, 'jordan', 'pass-jordan' );
+	list( $anonce ) = rest_nonce( $base, $alex, $p_scope );
+	list( $snonce ) = rest_nonce( $base, $sam, $p_other );
+	list( $jnonce ) = rest_nonce( $base, $jordan, $p_scope );
+
+	$board = http( $maya, 'GET', "$base/portal/projects/" );
+	check( 200 === $board['code'] && false !== strpos( $board['body'], 'data-blkrm-board' ), 'client sees the Projects board' );
+	check( false !== strpos( $board['body'], "/portal/project/$p_mine/" ) && false === strpos( $board['body'], "/portal/project/$p_other/" ), 'board shows only the client\'s own projects' );
+	check( false === strpos( $board['body'], 'draggable="true"' ) && false === strpos( $board['body'], 'data-blkrm-move' ), 'client board is read-only (no drag, no Move to)' );
+	$sboard = http( $alex, 'GET', "$base/portal/projects/" );
+	check( false !== strpos( $sboard['body'], 'draggable="true"' ) && false !== strpos( $sboard['body'], "/portal/project/$p_other/" ), 'staff board shows every client and can drag' );
+
+	// Start from Scope + Brief with both sent (again) for approval.
+	api( $base, $alex, $anonce, 'POST', "projects/$p_scope/stage", array( 'stage' => 'scope' ) );
+	$rq1 = api( $base, $alex, $anonce, 'POST', "projects/$p_scope/approvals", array( 'kind' => 'scope' ) );
+	$rq2 = api( $base, $alex, $anonce, 'POST', "projects/$p_scope/approvals", array( 'kind' => 'brief' ) );
+	check( in_array( $rq1['code'], array( 201, 409 ), true ) && in_array( $rq2['code'], array( 201, 409 ), true ), 'staff sends the scope and brief for approval' );
+	$dup = api( $base, $alex, $anonce, 'POST', "projects/$p_scope/approvals", array( 'kind' => 'scope' ) );
+	check( 409 === $dup['code'], 'cannot send the same thing twice while it is waiting' );
+
+	$cmove = api( $base, $maya, $nonce, 'POST', "projects/$p_scope/stage", array( 'stage' => 'design' ) );
+	check( 403 === $cmove['code'], 'client cannot move a project' );
+	$gate = api( $base, $alex, $anonce, 'POST', "projects/$p_scope/stage", array( 'stage' => 'design' ) );
+	check( 409 === $gate['code'] && 'blkrm_gate' === ( $gate['json']['code'] ?? '' ), 'gate: no move to Design before both approvals' );
+	$skip = api( $base, $alex, $anonce, 'POST', "projects/$p_scope/stage", array( 'stage' => 'delivered' ) );
+	check( 409 === $skip['code'], 'gate: no skipping ahead either' );
+
+	$ppage = http( $maya, 'GET', "$base/portal/project/$p_scope/" );
+	preg_match_all( '/data-blkrm-decide="(\d+)"/', $ppage['body'], $m );
+	$ids = $m[1];
+	check( 2 === count( $ids ) && false !== strpos( $ppage['body'], 'class="banner"' ), 'owner sees the approval banner and two approve forms' );
+	$scope_id = (int) ( $ids[0] ?? 0 );
+	$brief_id = (int) ( $ids[1] ?? 0 );
+	$jpage = http( $jordan, 'GET', "$base/portal/project/$p_scope/" );
+	check( false === strpos( $jpage['body'], 'data-blkrm-decide' ), 'member sees no approve buttons' );
+	$jdec = api( $base, $jordan, $jnonce, 'POST', "approvals/$scope_id", array( 'decision' => 'approved' ) );
+	check( 403 === $jdec['code'], 'member (not owner) cannot approve' );
+	$sdec = api( $base, $sam, $snonce, 'POST', "approvals/$scope_id", array( 'decision' => 'approved' ) );
+	check( 404 === $sdec['code'], 'another client cannot approve (404)' );
+	$nonote = api( $base, $maya, $nonce, 'POST', "approvals/$brief_id", array( 'decision' => 'changes_requested' ) );
+	check( 400 === $nonote['code'], 'requesting changes needs a note' );
+
+	$ok1 = api( $base, $maya, $nonce, 'POST', "approvals/$scope_id", array( 'decision' => 'approved' ) );
+	check( 200 === $ok1['code'], 'owner approves the scope' );
+	$again = api( $base, $maya, $nonce, 'POST', "approvals/$scope_id", array( 'decision' => 'approved' ) );
+	check( 409 === $again['code'], 'a decided approval cannot be decided again' );
+	$half = api( $base, $alex, $anonce, 'POST', "projects/$p_scope/stage", array( 'stage' => 'design' ) );
+	check( 409 === $half['code'] && array( 'brief' ) === ( $half['json']['data']['missing'] ?? null ), 'gate still closed with only the scope approved' );
+	$chg = api( $base, $maya, $nonce, 'POST', "approvals/$brief_id", array( 'decision' => 'changes_requested', 'note' => 'Add the spring launch date.' ) );
+	check( 200 === $chg['code'], 'owner requests changes to the brief' );
+	$rq3 = api( $base, $alex, $anonce, 'POST', "projects/$p_scope/approvals", array( 'kind' => 'brief' ) );
+	check( 201 === $rq3['code'], 'staff sends the revised brief' );
+	$ok2 = api( $base, $alex, $anonce, 'POST', 'approvals/' . (int) ( $rq3['json']['id'] ?? 0 ), array( 'decision' => 'approved' ) );
+	check( 200 === $ok2['code'], 'staff records the brief approval on the client\'s behalf' );
+	$go = api( $base, $alex, $anonce, 'POST', "projects/$p_scope/stage", array( 'stage' => 'design' ) );
+	check( 200 === $go['code'] && 'design' === ( $go['json']['stage'] ?? '' ), 'gate opens once both are approved' );
+	$act = http( $maya, 'GET', "$base/portal/project/$p_scope/" );
+	check( false !== strpos( $act['body'], 'on the client’s behalf' ) && false !== strpos( $act['body'], 'moved the project to Design' ), 'history shows "on behalf" and the stage move' );
+	$back = api( $base, $alex, $anonce, 'POST', "projects/$p_scope/stage", array( 'stage' => 'scope' ) );
+	check( 200 === $back['code'], 'moving back is always allowed' );
+
+	echo "== Milestones + phase dates\n";
+	$cms = api( $base, $maya, $nonce, 'POST', "projects/$p_scope/milestones", array( 'name' => 'x' ) );
+	check( 403 === $cms['code'], 'client cannot add milestones' );
+	$noname = api( $base, $alex, $anonce, 'POST', "projects/$p_scope/milestones", array( 'name' => ' ' ) );
+	check( 400 === $noname['code'], 'milestone needs a name' );
+	$ms = api( $base, $alex, $anonce, 'POST', "projects/$p_scope/milestones", array( 'name' => 'E2E check-in', 'due_date' => '2027-01-08' ) );
+	check( 201 === $ms['code'] && '2027-01-08' === ( $ms['json']['due_date'] ?? '' ), 'staff adds a milestone' );
+	$msid = (int) ( $ms['json']['id'] ?? 0 );
+	$msd = api( $base, $alex, $anonce, 'POST', "milestones/$msid", array( 'status' => 'done' ) );
+	check( 200 === $msd['code'] && 'done' === ( $msd['json']['status'] ?? '' ), 'staff marks it done' );
+	$tlp = http( $maya, 'GET', "$base/portal/project/$p_scope/" );
+	check( false !== strpos( $tlp['body'], 'E2E check-in' ) && false !== strpos( $tlp['body'], 'class="gantt"' ), 'client sees it on the Timeline' );
+	$msx = api( $base, $alex, $anonce, 'DELETE', "milestones/$msid" );
+	check( 200 === $msx['code'], 'staff removes it' );
+	$badph = api( $base, $alex, $anonce, 'POST', "projects/$p_scope/phases", array( 'phases' => array( 'design' => array( 'start' => '2027-02-01', 'end' => '2027-01-01' ) ) ) );
+	check( 400 === $badph['code'], 'phase ending before it starts is refused' );
+	$ph = api( $base, $alex, $anonce, 'POST', "projects/$p_scope/phases", array( 'phases' => array( 'design' => array( 'start' => '2026-12-14', 'end' => '2027-01-22' ) ) ) );
+	check( 200 === $ph['code'] && '2027-01-22' === ( $ph['json']['phases']['design']['end'] ?? '' ), 'staff saves phase dates' );
+	$cph = api( $base, $maya, $nonce, 'POST', "projects/$p_scope/phases", array( 'phases' => array() ) );
+	check( 403 === $cph['code'], 'client cannot change phase dates' );
+
+	echo "== Board / Grid preference\n";
+	api( $base, $maya, $nonce, 'POST', 'me/preferences', array( 'projects_view' => 'grid' ) );
+	$g = http( $maya, 'GET', "$base/portal/projects/" );
+	check( false !== strpos( $g['body'], 'data-blkrm-grid>' ) && false !== strpos( $g['body'], 'data-blkrm-board hidden' ), 'Grid choice is remembered' );
+	api( $base, $maya, $nonce, 'POST', 'me/preferences', array( 'projects_view' => 'board' ) );
+	$b = http( $maya, 'GET', "$base/portal/projects/" );
+	check( false !== strpos( $b['body'], 'data-blkrm-board>' ), 'back to Board' );
+}
 
 echo "== Sign out\n";
 $home = http( $maya, 'GET', "$base/portal/" );

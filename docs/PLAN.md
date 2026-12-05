@@ -4,7 +4,7 @@ A password-protected client hub for **Black Room Creative (BLKRM)**: project man
 asset management, feedback + revisions, and secure file exchange. It runs as a WordPress plugin
 on blkrm.com, and the whole experience is BLKRM-branded: clients work *inside BLKRM's tool*.
 
-_Last updated: 2026-11-13 · Status: mockup approved, Phase 0 built (awaiting WordPress.com staging check)_
+_Last updated: 2026-12-05 · Status: Phase 0 done; Phase 1 built (plugin 0.3.0: R2 storage + Projects), awaiting staging review_
 
 ---
 
@@ -241,10 +241,10 @@ REST route and portal page.
 |---|---|---|
 | **Mockup** ✅ approved | Clickable mockup of Login, Home (calendar + date box), Projects (Board/Grid), Project detail (Timeline), To-dos, Requests form, Files, Resources; light/dark | User edits and approves the look and flow before feature code |
 | **0. Foundation** ✅ built | Fork; fix downloads; storage adapter + encryption + chunked uploads; staff role; orgs + multi-user; schema migrations; app shell + BLKRM theme + light/dark; WP.com staging spike | Secure base on WordPress.com |
-| **1. R2 + Projects** | **First: R2 storage adapter + local → R2 migration.** Then Board/Grid toggle, 6-stage pipeline, project detail, milestones, Timeline | Day-to-day project tracking |
+| **1. R2 + Projects** ✅ built (0.2.0 + 0.3.0) | **First: R2 storage adapter + local → R2 migration.** Then Board/Grid toggle, 6-stage pipeline, project detail, milestones, Timeline. The Scope + Brief approval gate came forward from Phase 4 (the board needs it) | Day-to-day project tracking |
 | **2. Home + To-dos** | Dashboard, calendar + date box, to-dos with visibility toggle, activity feed | At-a-glance view for both sides |
 | **3. Requests + Resources** | 3-step intake form (multi-type), request queue with accept-with-edits / request changes / decline, accept → project; Resources library | Clients start projects themselves and get value between projects |
-| **4. Files + Feedback** | Folders, Brand Library, versions, previews, pinned comments, revision rounds, approval history, Scope + Brief gate | Full asset + revision workflow |
+| **4. Files + Feedback** | Folders, Brand Library, versions, previews, pinned comments, revision rounds, proof approvals (same history as the Scope + Brief gate, built in Phase 1) | Full asset + revision workflow |
 | **5. Hardening + Polish** | 2FA, audit viewer, notifications, Elementor widget | Production-ready |
 
 Each phase ships to WordPress.com staging for review before production.
@@ -280,6 +280,9 @@ Plugin: [`blkrm-portal/`](../blkrm-portal/) (see its README for install + settin
 - [x] Phase 0 spike result: **no**. WordPress.com storage is inside the web root and served. → R2 moved to the start of Phase 1.
 - [x] Create the R2 buckets (`blkrm-portal-staging`, `blkrm-portal-production`, private, Eastern North America) and one bucket-scoped API token each; keys saved in Bitwarden.
 - [x] R2 storage built (plugin 0.2.0): adapter, connection test, per-file backend, Move files to R2.
+- [x] Projects built (plugin 0.3.0): Board / Grid, Scope + Brief gate, project tabs, Timeline, milestones, activity.
+- [ ] Review 0.3.0 on staging: set a Lead and a Scope of work on a test project, send scope + brief for approval, approve as the client owner, drag the card to Design.
+- [ ] Decide: should client **members** (not only the owner) be able to approve scope / brief? Built as owner-only, per the roles table.
 - [ ] Add the staging R2 keys to staging wp-config, test, switch, move; then production.
 - [x] Client login URL: `/portal/login/{client-slug}` (keeps `/portal/projects` etc. free for app routes).
 - [ ] Add the portal domain to the Adobe Fonts kit (`agr6dga`) so Proxima Nova loads.

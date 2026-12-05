@@ -6,7 +6,10 @@
  *   each sent with its SHA-256, retried with backoff, two at a time. If the
  *   page closes or the connection drops, re-adding the same file resumes from
  *   the chunks the server already has.
- * - Downloads: asks the server for a 15-minute signed link, then follows it.
+ * - Downloads: asks the server for a signed link, then follows it.
+ * - Projects: Board / Grid toggle (remembered per user), filters, grid
+ *   sorting, and for staff drag-and-drop (or "Move to") between stages.
+ * - Project detail: tabs, milestones, phase dates and Scope + Brief approvals.
  */
 (function () {
 	'use strict';
@@ -299,7 +302,337 @@
 		});
 	}
 
+	/* ---------- Shared ---------- */
+	function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+	function fmt(str) {
+		var args = Array.prototype.slice.call(arguments, 1);
+		var i = 0;
+		return String(str).replace(/%(\d)\$[sd]|%[sd]/g, function (m, n) {
+			return String(n ? args[Number(n) - 1] : args[i++]);
+		});
+	}
+
+	var toastTimer;
+	function toast(msg, isError) {
+		var el = document.querySelector('[data-blkrm-toast]');
+		if (!el) { if (isError) { window.alert(msg); } return; }
+		el.textContent = msg;
+		el.classList.toggle('is-error', !!isError);
+		el.hidden = false;
+		clearTimeout(toastTimer);
+		toastTimer = setTimeout(function () { el.hidden = true; }, isError ? 7000 : 3500);
+	}
+
+	function stageName(key) { return (cfg.stages && cfg.stages[key]) || key; }
+
+	/* ---------- Projects: view toggle ---------- */
+	function setView(view, save) {
+		var board = document.querySelector('[data-blkrm-board]');
+		var grid = document.querySelector('[data-blkrm-grid]');
+		if (!board || !grid) { return; }
+		board.hidden = view !== 'board';
+		grid.hidden = view !== 'grid';
+		$all('[data-board-only]').forEach(function (el) { el.hidden = view !== 'board'; });
+		$all('[data-grid-only]').forEach(function (el) { el.hidden = view !== 'grid'; });
+		$all('[data-blkrm-view]').forEach(function (b) {
+			b.setAttribute('aria-pressed', b.getAttribute('data-blkrm-view') === view ? 'true' : 'false');
+		});
+		if (view === 'board') {
+			// The stage filter only applies to the grid.
+			var st = document.querySelector('[data-filter="stage"]');
+			if (st && st.value) { st.value = ''; }
+		}
+		applyFilters();
+		if (save) { api('POST', 'me/preferences', { projects_view: view }).catch(function () {}); }
+	}
+
+	document.addEventListener('click', function (e) {
+		var b = e.target.closest('[data-blkrm-view]');
+		if (b) { setView(b.getAttribute('data-blkrm-view'), true); }
+	});
+
+	/* ---------- Projects: filters ---------- */
+	function filterValues() {
+		var f = {};
+		$all('[data-filter]').forEach(function (s) { f[s.getAttribute('data-filter')] = s.value; });
+		return f;
+	}
+
+	function matches(el, f) {
+		if (f.type && (' ' + el.getAttribute('data-types') + ' ').indexOf(' ' + f.type + ' ') === -1) { return false; }
+		if (f.org && el.getAttribute('data-org') !== f.org) { return false; }
+		if (f.lead && el.getAttribute('data-lead') !== f.lead) { return false; }
+		if (f.stage && el.tagName === 'TR' && el.getAttribute('data-stage') !== f.stage) { return false; }
+		return true;
+	}
+
+	function refreshColumns() {
+		$all('.col').forEach(function (col) {
+			var visible = $all('.card', col).filter(function (c) { return !c.hidden; }).length;
+			var n = col.querySelector('[data-col-count]');
+			if (n) { n.textContent = visible; }
+			var empty = col.querySelector('.col__empty');
+			if (empty) { empty.hidden = visible > 0; }
+		});
+	}
+
+	function applyFilters() {
+		var f = filterValues();
+		var cards = $all('.board .card');
+		cards.forEach(function (c) { c.hidden = !matches(c, f); });
+		refreshColumns();
+		var rows = $all('[data-grid-body] tr[data-project]');
+		var shown = 0;
+		rows.forEach(function (r) { r.hidden = !matches(r, f); if (!r.hidden) { shown++; } });
+		var empty = document.querySelector('[data-grid-empty]');
+		if (empty) { empty.hidden = shown > 0; }
+		var count = document.querySelector('[data-blkrm-filter-count]');
+		var active = Object.keys(f).some(function (k) { return f[k]; });
+		if (count) { count.textContent = active ? fmt(t.shown || 'Showing %1$d of %2$d', shown, rows.length) : ''; }
+	}
+
+	document.addEventListener('change', function (e) {
+		if (e.target.matches('[data-filter]')) { applyFilters(); }
+	});
+
+	/* ---------- Projects: grid sorting ---------- */
+	document.addEventListener('click', function (e) {
+		var b = e.target.closest('[data-sort]');
+		if (!b) { return; }
+		var key = b.getAttribute('data-sort');
+		var th = b.closest('th');
+		var dir = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
+		$all('th[aria-sort]', th.parentNode).forEach(function (h) { h.setAttribute('aria-sort', 'none'); });
+		th.setAttribute('aria-sort', dir);
+		var body = document.querySelector('[data-grid-body]');
+		var rows = $all('tr[data-project]', body);
+		var numeric = key === 'stage' || key === 'progress';
+		rows.sort(function (a, b2) {
+			var x = a.getAttribute('data-sort-' + key), y = b2.getAttribute('data-sort-' + key);
+			var c = numeric ? Number(x) - Number(y) : (x < y ? -1 : x > y ? 1 : 0);
+			if (c === 0) { c = a.getAttribute('data-sort-name') < b2.getAttribute('data-sort-name') ? -1 : 1; }
+			return dir === 'ascending' ? c : -c;
+		});
+		var empty = body.querySelector('[data-grid-empty]');
+		rows.forEach(function (r) { body.insertBefore(r, empty); });
+	});
+
+	/* ---------- Projects: moving cards (staff) ---------- */
+	function placeCard(card, stage) {
+		var col = document.querySelector('.col[data-stage="' + stage + '"] [data-col-cards]');
+		if (!col) { return; }
+		col.insertBefore(card, col.querySelector('.col__empty'));
+		card.setAttribute('data-stage', stage);
+		var sel = card.querySelector('[data-blkrm-move]');
+		if (sel) {
+			$all('option', sel).forEach(function (o) {
+				o.textContent = o.value === stage ? (t.moveTo || 'Move to…') : stageName(o.value);
+			});
+			sel.value = stage;
+		}
+		refreshColumns();
+	}
+
+	function updateGridRow(id, stage) {
+		var row = document.querySelector('[data-grid-body] tr[data-project="' + id + '"]');
+		if (!row) { return; }
+		var keys = Object.keys(cfg.stages || {});
+		var idx = keys.indexOf(stage);
+		row.setAttribute('data-stage', stage);
+		row.setAttribute('data-sort-stage', idx);
+		var label = row.querySelector('[data-stage-label]');
+		if (label) { label.textContent = stageName(stage); }
+		$all('.steps__s', row).forEach(function (s, i) {
+			s.className = 'steps__s' + (i < idx ? ' is-done' : i === idx ? ' is-current' : '');
+		});
+	}
+
+	function moveProject(id, stage, card) {
+		var from = card ? card.getAttribute('data-stage') : null;
+		if (card && from === stage) { return Promise.resolve(); }
+		var name = card ? card.querySelector('.card__name').textContent : '';
+		if (card) { placeCard(card, stage); card.classList.add('is-saving'); }
+		return api('POST', 'projects/' + id + '/stage', { stage: stage }).then(function () {
+			if (card) {
+				card.classList.remove('is-saving');
+				updateGridRow(id, stage);
+				toast(fmt(t.movedTo || '%1$s moved to %2$s.', name, stageName(stage)));
+			}
+		}).catch(function (err) {
+			if (card) { card.classList.remove('is-saving'); placeCard(card, from); }
+			toast(err.message, true);
+			throw err;
+		});
+	}
+
+	document.addEventListener('change', function (e) {
+		var sel = e.target.closest('[data-blkrm-move]');
+		if (!sel) { return; }
+		var id = sel.getAttribute('data-blkrm-move');
+		var card = sel.closest('.card');
+		sel.disabled = true;
+		moveProject(id, sel.value, card).then(function () {
+			if (sel.hasAttribute('data-reload')) { window.location.reload(); }
+		}).catch(function () {
+			if (!card && sel.querySelector('option[selected]')) { sel.value = sel.querySelector('option[selected]').value; }
+		}).then(function () { sel.disabled = false; if (card) { sel.focus(); } });
+	});
+
+	function initBoard(board) {
+		if (!board.hasAttribute('data-editable')) { return; }
+		var dragged = null;
+		board.addEventListener('dragstart', function (e) {
+			var card = e.target.closest('.card');
+			if (!card) { return; }
+			dragged = card;
+			card.classList.add('is-dragging');
+			e.dataTransfer.effectAllowed = 'move';
+			try { e.dataTransfer.setData('text/plain', card.getAttribute('data-project')); } catch (x) {}
+		});
+		board.addEventListener('dragend', function () {
+			if (dragged) { dragged.classList.remove('is-dragging'); }
+			dragged = null;
+			$all('.col.is-over', board).forEach(function (c) { c.classList.remove('is-over'); });
+		});
+		board.addEventListener('dragover', function (e) {
+			var col = e.target.closest('.col');
+			if (!col || !dragged) { return; }
+			e.preventDefault();
+			e.dataTransfer.dropEffect = 'move';
+			$all('.col.is-over', board).forEach(function (c) { if (c !== col) { c.classList.remove('is-over'); } });
+			col.classList.add('is-over');
+		});
+		board.addEventListener('dragleave', function (e) {
+			var col = e.target.closest('.col');
+			if (col && !col.contains(e.relatedTarget)) { col.classList.remove('is-over'); }
+		});
+		board.addEventListener('drop', function (e) {
+			var col = e.target.closest('.col');
+			if (!col || !dragged) { return; }
+			e.preventDefault();
+			col.classList.remove('is-over');
+			moveProject(dragged.getAttribute('data-project'), col.getAttribute('data-stage'), dragged).catch(function () {});
+		});
+	}
+
+	/* ---------- Project detail: tabs ---------- */
+	function initTabs(root) {
+		var tabs = $all('[role="tab"]', root);
+		function select(name, focus) {
+			var found = tabs.some(function (tab) { return tab.getAttribute('href') === '#' + name; });
+			if (!found) { name = 'overview'; }
+			tabs.forEach(function (tab) {
+				var on = tab.getAttribute('href') === '#' + name;
+				tab.setAttribute('aria-selected', on ? 'true' : 'false');
+				tab.tabIndex = on ? 0 : -1;
+				var panel = document.getElementById(tab.getAttribute('aria-controls'));
+				if (panel) { panel.hidden = !on; }
+				if (on && focus) { tab.focus(); }
+			});
+		}
+		root.addEventListener('click', function (e) {
+			var tab = e.target.closest('[role="tab"]');
+			if (!tab) { return; }
+			e.preventDefault();
+			var name = tab.getAttribute('href').slice(1);
+			select(name);
+			if (history.replaceState) { history.replaceState(null, '', '#' + name); }
+		});
+		root.addEventListener('keydown', function (e) {
+			var tab = e.target.closest('[role="tab"]');
+			if (!tab || ['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(e.key) === -1) { return; }
+			e.preventDefault();
+			var i = tabs.indexOf(tab);
+			var next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+			var name = tabs[next].getAttribute('href').slice(1);
+			select(name, true);
+			if (history.replaceState) { history.replaceState(null, '', '#' + name); }
+		});
+		document.addEventListener('click', function (e) {
+			var link = e.target.closest('[data-blkrm-tab-link]');
+			if (!link) { return; }
+			e.preventDefault();
+			var name = link.getAttribute('data-blkrm-tab-link');
+			select(name);
+			if (history.replaceState) { history.replaceState(null, '', '#' + name); }
+			var target = document.getElementById((link.getAttribute('href') || '').slice(1));
+			(target || root).scrollIntoView({ behavior: 'smooth', block: 'start' });
+		});
+		var hash = (window.location.hash || '').slice(1);
+		select(hash.indexOf('approve-') === 0 ? 'overview' : hash);
+	}
+
+	/* ---------- Project detail: actions ---------- */
+	function busy(el, on) { $all('button, input, select, textarea', el).forEach(function (x) { x.disabled = on; }); }
+	function reload() { window.location.reload(); }
+
+	document.addEventListener('click', function (e) {
+		var b = e.target.closest('[data-blkrm-request-approval]');
+		if (b) {
+			b.disabled = true;
+			api('POST', 'projects/' + b.getAttribute('data-project') + '/approvals', { kind: b.getAttribute('data-blkrm-request-approval') })
+				.then(reload).catch(function (err) { b.disabled = false; toast(err.message, true); });
+			return;
+		}
+		var c = e.target.closest('[data-blkrm-changes]');
+		if (c) {
+			var box = c.closest('form').querySelector('.decide__note');
+			box.hidden = false;
+			box.querySelector('textarea').focus();
+			return;
+		}
+		var del = e.target.closest('[data-blkrm-ms-delete]');
+		if (del) {
+			if (!window.confirm(t.delMs || 'Remove this milestone?')) { return; }
+			del.disabled = true;
+			api('DELETE', 'milestones/' + del.closest('[data-milestone]').getAttribute('data-milestone'))
+				.then(reload).catch(function (err) { del.disabled = false; toast(err.message, true); });
+		}
+	});
+
+	document.addEventListener('change', function (e) {
+		var cb = e.target.closest('[data-blkrm-ms-done]');
+		if (!cb) { return; }
+		cb.disabled = true;
+		api('POST', 'milestones/' + cb.closest('[data-milestone]').getAttribute('data-milestone'), { status: cb.checked ? 'done' : 'upcoming' })
+			.then(reload).catch(function (err) { cb.checked = !cb.checked; cb.disabled = false; toast(err.message, true); });
+	});
+
+	document.addEventListener('submit', function (e) {
+		var form = e.target;
+		if (form.matches('[data-blkrm-decide]')) {
+			e.preventDefault();
+			var decision = (e.submitter && e.submitter.value) || 'approved';
+			var note = form.querySelector('textarea').value.trim();
+			if (decision === 'changes_requested' && !note) { toast(t.needNote || 'Tell us what to change.', true); return; }
+			busy(form, true);
+			api('POST', 'approvals/' + form.getAttribute('data-blkrm-decide'), { decision: decision, note: note })
+				.then(reload).catch(function (err) { busy(form, false); toast(err.message, true); });
+		} else if (form.matches('[data-blkrm-ms-add]')) {
+			e.preventDefault();
+			busy(form, true);
+			api('POST', 'projects/' + form.getAttribute('data-blkrm-ms-add') + '/milestones', {
+				name: form.elements.name.value, due_date: form.elements.due_date.value
+			}).then(reload).catch(function (err) { busy(form, false); toast(err.message, true); });
+		} else if (form.matches('[data-blkrm-phases]')) {
+			e.preventDefault();
+			var phases = {};
+			$all('input[type="date"]', form).forEach(function (input) {
+				var m = input.name.match(/^([a-z_]+)\[(start|end)\]$/);
+				if (!m) { return; }
+				phases[m[1]] = phases[m[1]] || {};
+				phases[m[1]][m[2]] = input.value;
+			});
+			busy(form, true);
+			api('POST', 'projects/' + form.getAttribute('data-blkrm-phases') + '/phases', { phases: phases })
+				.then(reload).catch(function (err) { busy(form, false); toast(err.message, true); });
+		}
+	});
+
 	document.addEventListener('DOMContentLoaded', function () {
 		Array.prototype.forEach.call(document.querySelectorAll('[data-blkrm-uploader]'), initUploader);
+		$all('[data-blkrm-board]').forEach(initBoard);
+		$all('[data-blkrm-tabs]').forEach(initTabs);
 	});
 })();

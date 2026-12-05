@@ -1,7 +1,8 @@
 <?php
 /**
  * Projects screen: create and edit projects (client, stage, type, dates,
- * brief). Phase 1 adds the Board / Grid views in the portal for staff.
+ * lead, scope of work, brief). Day-to-day stage moves, milestones and phase
+ * dates happen in the portal (Projects board and project Timeline).
  *
  * @package BLKRM\Portal
  */
@@ -129,7 +130,18 @@ final class ProjectsPage {
 				</td></tr>
 				<tr><th scope="row"><label for="blkrm-p-start"><?php esc_html_e( 'Start date', 'blkrm-portal' ); ?></label></th><td><input id="blkrm-p-start" name="start_date" type="date" value="<?php echo esc_attr( $v( 'start_date' ) ); ?>"></td></tr>
 				<tr><th scope="row"><label for="blkrm-p-due"><?php esc_html_e( 'Due date', 'blkrm-portal' ); ?></label></th><td><input id="blkrm-p-due" name="due_date" type="date" value="<?php echo esc_attr( $v( 'due_date' ) ); ?>"></td></tr>
-				<tr><th scope="row"><label for="blkrm-p-desc"><?php esc_html_e( 'Brief', 'blkrm-portal' ); ?></label></th><td><textarea id="blkrm-p-desc" name="description" rows="6" class="large-text"><?php echo esc_textarea( $v( 'description' ) ); ?></textarea></td></tr>
+				<tr><th scope="row"><label for="blkrm-p-lead"><?php esc_html_e( 'Lead', 'blkrm-portal' ); ?></label></th><td>
+					<select id="blkrm-p-lead" name="lead_user_id">
+						<option value="0"><?php esc_html_e( '— None —', 'blkrm-portal' ); ?></option>
+						<?php foreach ( Projects::staff_users() as $u ) : ?>
+							<option value="<?php echo (int) $u->ID; ?>" <?php selected( (int) $v( 'lead_user_id', 0 ), (int) $u->ID ); ?>><?php echo esc_html( $u->display_name ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</td></tr>
+				<tr><th scope="row"><label for="blkrm-p-scope"><?php esc_html_e( 'Scope of work', 'blkrm-portal' ); ?></label></th><td><textarea id="blkrm-p-scope" name="scope" rows="6" class="large-text"><?php echo esc_textarea( $v( 'scope' ) ); ?></textarea>
+					<p class="description"><?php esc_html_e( 'Deliverables, rounds of revisions, what’s not included. The client approves this and the brief before the project can move to Design (send both from the project’s Overview in the portal).', 'blkrm-portal' ); ?></p></td></tr>
+				<tr><th scope="row"><label for="blkrm-p-desc"><?php esc_html_e( 'Creative brief', 'blkrm-portal' ); ?></label></th><td><textarea id="blkrm-p-desc" name="description" rows="6" class="large-text"><?php echo esc_textarea( $v( 'description' ) ); ?></textarea>
+					<p class="description"><?php esc_html_e( 'Editing the scope or brief doesn’t change a version the client already has. Send it again for approval if it changed.', 'blkrm-portal' ); ?></p></td></tr>
 			</table>
 			<?php submit_button( $p ? __( 'Save project', 'blkrm-portal' ) : __( 'Add project', 'blkrm-portal' ) ); ?>
 		</form>
@@ -152,11 +164,21 @@ final class ProjectsPage {
 			'types'       => isset( $_POST['types'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['types'] ) ) : array(),
 			'start_date'  => isset( $_POST['start_date'] ) ? sanitize_text_field( wp_unslash( $_POST['start_date'] ) ) : '',
 			'due_date'    => isset( $_POST['due_date'] ) ? sanitize_text_field( wp_unslash( $_POST['due_date'] ) ) : '',
-			'description' => isset( $_POST['description'] ) ? wp_kses_post( wp_unslash( $_POST['description'] ) ) : '',
+			'description'  => isset( $_POST['description'] ) ? wp_kses_post( wp_unslash( $_POST['description'] ) ) : '',
+			'scope'        => isset( $_POST['scope'] ) ? wp_kses_post( wp_unslash( $_POST['scope'] ) ) : '',
+			'lead_user_id' => isset( $_POST['lead_user_id'] ) ? absint( $_POST['lead_user_id'] ) : 0,
 		);
+		if ( $data['lead_user_id'] && ! user_can( $data['lead_user_id'], Roles::CAP_MANAGE ) ) {
+			$data['lead_user_id'] = 0;
+		}
+		$before = $id ? Projects::get( $id ) : null;
 		$result = Projects::save( $data, $id ? $id : null );
 		if ( is_wp_error( $result ) ) {
 			AdminMenu::back( self::PAGE, $id ? array( 'project' => $id ) : array( 'new' => 1 ), $result->get_error_message(), 'error' );
+		}
+		$before_stage = isset( $before ) && $before ? $before->stage : '';
+		if ( $id && $before_stage && $before_stage !== $data['stage'] ) {
+			AuditLog::record( 'project_stage_changed', array( 'org_id' => $data['org_id'], 'project_id' => $result, 'object_type' => 'project', 'object_id' => $result, 'details' => array( 'from' => $before_stage, 'to' => $data['stage'] ) ) );
 		}
 		AuditLog::record( $id ? 'project_updated' : 'project_created', array( 'org_id' => $data['org_id'], 'project_id' => $result, 'object_type' => 'project', 'object_id' => $result ) );
 		AdminMenu::back( self::PAGE, array( 'project' => $result ), __( 'Project saved.', 'blkrm-portal' ) );

@@ -33,7 +33,7 @@ final class Schema {
 	public static function tables() {
 		return array_map(
 			array( __CLASS__, 'table' ),
-			array( 'orgs', 'org_members', 'projects', 'milestones', 'files', 'file_versions', 'uploads', 'audit_log' )
+			array( 'orgs', 'org_members', 'projects', 'milestones', 'files', 'file_versions', 'uploads', 'audit_log', 'phases', 'approvals' )
 		);
 	}
 
@@ -54,6 +54,8 @@ final class Schema {
 		$versions    = self::table( 'file_versions' );
 		$uploads     = self::table( 'uploads' );
 		$audit       = self::table( 'audit_log' );
+		$phases      = self::table( 'phases' );
+		$approvals   = self::table( 'approvals' );
 
 		return "CREATE TABLE {$orgs} (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -89,6 +91,7 @@ CREATE TABLE {$projects} (
   start_date date DEFAULT NULL,
   due_date date DEFAULT NULL,
   lead_user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  scope longtext NULL,
   sort_order int(11) NOT NULL DEFAULT 0,
   created_at datetime NOT NULL,
   updated_at datetime NOT NULL,
@@ -177,6 +180,30 @@ CREATE TABLE {$audit} (
   KEY org_id (org_id),
   KEY project_id (project_id),
   KEY created_at (created_at)
+) {$c};
+CREATE TABLE {$phases} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  project_id bigint(20) unsigned NOT NULL,
+  stage varchar(30) NOT NULL DEFAULT '',
+  start_date date DEFAULT NULL,
+  end_date date DEFAULT NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY project_stage (project_id,stage)
+) {$c};
+CREATE TABLE {$approvals} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  project_id bigint(20) unsigned NOT NULL,
+  kind varchar(20) NOT NULL DEFAULT '',
+  status varchar(20) NOT NULL DEFAULT 'in_review',
+  snapshot longtext NULL,
+  requested_by bigint(20) unsigned NOT NULL DEFAULT 0,
+  requested_at datetime NOT NULL,
+  decided_by bigint(20) unsigned NOT NULL DEFAULT 0,
+  decided_at datetime DEFAULT NULL,
+  on_behalf tinyint(1) NOT NULL DEFAULT 0,
+  note text NULL,
+  PRIMARY KEY  (id),
+  KEY project_kind (project_id,kind)
 ) {$c};";
 	}
 }

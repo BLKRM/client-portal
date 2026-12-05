@@ -1,6 +1,6 @@
 # End-to-end smoke test
 
-`e2e.php` drives a running WordPress site over HTTP (34 checks):
+`e2e.php` drives a running WordPress site over HTTP (34 checks, or 69 with the Projects board checks):
 
 - login and the generic error message
 - project isolation between clients, and staff access
@@ -11,20 +11,24 @@
 - type checks (HTML-as-PDF, `.php`)
 - cross-client upload, missing nonce
 - logout, and the logout CSRF guard
+- with a third project ID: the Projects board (client read-only, staff drag), the Scope + Brief
+  gate (owner approves, member can't, other client gets 404, change requests need a note, staff
+  on-behalf), milestones, phase dates and the Board/Grid preference
 
 ## Setup used for Phase 0
 
 1. Install WordPress (any recent version; SQLite via the official `sqlite-database-integration` drop-in works).
 2. Activate the plugin.
 3. Seed the data:
-   - org A with client user `maya` / `pass-maya`
+   - org A with client user `maya` / `pass-maya` (org **owner**) and member `jordan` / `pass-jordan`
    - org B with client user `sam` / `pass-sam`
    - staff user `alex` / `pass-alex`
-   - one project in each org
+   - one project in each org, plus (for the board checks) a second org A project with a scope of
+     work and a brief written, in Discovery or Scope + Brief
 4. Set `post_max_size` to at least 9 MB (8 MB chunks plus overhead).
 
 ```bash
-php tests/smoke/e2e.php http://127.0.0.1:8899 <project_in_org_A> <project_in_org_B>
+php tests/smoke/e2e.php http://127.0.0.1:8899 <project_in_org_A> <project_in_org_B> [<scope_project_in_org_A>]
 ```
 
 Run it against staging, never production: it creates files and test sessions.

@@ -80,7 +80,16 @@ final class Assets {
 					'resume'    => __( 'Resume', 'blkrm-portal' ),
 					'cancel'    => __( 'Cancel', 'blkrm-portal' ),
 					'tooLarge'  => __( 'This file is larger than the upload limit.', 'blkrm-portal' ),
+					/* translators: 1: project name, 2: stage */
+					'movedTo'   => __( '%1$s moved to %2$s.', 'blkrm-portal' ),
+					'saved'     => __( 'Saved.', 'blkrm-portal' ),
+					'moveTo'    => __( 'Move to…', 'blkrm-portal' ),
+					/* translators: 1: shown, 2: total */
+					'shown'     => __( 'Showing %1$d of %2$d', 'blkrm-portal' ),
+					'delMs'     => __( 'Remove this milestone?', 'blkrm-portal' ),
+					'needNote'  => __( 'Tell us what to change.', 'blkrm-portal' ),
 				),
+				'stages'    => \BLKRM\Portal\Data\Projects::stages(),
 			);
 			?>
 <script>window.BLKRM_PORTAL = <?php echo wp_json_encode( $config ); ?>;</script>

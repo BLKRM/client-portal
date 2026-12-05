@@ -13,6 +13,7 @@ use BLKRM\Portal\Install\Migrator;
 use BLKRM\Portal\Portal\Router;
 use BLKRM\Portal\Rest\FileEndpoints;
 use BLKRM\Portal\Rest\PreferenceEndpoints;
+use BLKRM\Portal\Rest\ProjectEndpoints;
 use BLKRM\Portal\Rest\UploadEndpoints;
 use BLKRM\Portal\Files\UploadService;
 
@@ -70,6 +71,7 @@ final class Plugin {
 		( new UploadEndpoints() )->register();
 		( new FileEndpoints() )->register();
 		( new PreferenceEndpoints() )->register();
+		( new ProjectEndpoints() )->register();
 
 		if ( is_admin() ) {
 			( new AdminMenu() )->register();

@@ -2,7 +2,7 @@
 /**
  * Per-user preferences (light/dark theme for now).
  *
- *   POST /blkrm/v1/me/preferences  {theme: light|dark|system}
+ *   POST /blkrm/v1/me/preferences  {theme: light|dark|system, projects_view: board|grid}
  *
  * @package BLKRM\Portal
  */
@@ -17,6 +17,7 @@ defined( 'ABSPATH' ) || exit;
 final class PreferenceEndpoints extends Controller {
 
 	const META_THEME = 'blkrm_portal_theme';
+	const META_VIEW  = 'blkrm_portal_projects_view';
 
 	/**
 	 * {@inheritDoc}
@@ -33,6 +34,10 @@ final class PreferenceEndpoints extends Controller {
 					'theme' => array(
 						'type' => 'string',
 						'enum' => array( 'light', 'dark', 'system' ),
+					),
+					'projects_view' => array(
+						'type' => 'string',
+						'enum' => array( 'board', 'grid' ),
 					),
 				),
 			)
@@ -51,6 +56,16 @@ final class PreferenceEndpoints extends Controller {
 	}
 
 	/**
+	 * Current user's Projects view.
+	 *
+	 * @param int $user_id User ID.
+	 * @return string board|grid
+	 */
+	public static function projects_view( $user_id ) {
+		return 'grid' === get_user_meta( $user_id, self::META_VIEW, true ) ? 'grid' : 'board';
+	}
+
+	/**
 	 * Save.
 	 *
 	 * @param \WP_REST_Request $request Request.
@@ -60,6 +75,14 @@ final class PreferenceEndpoints extends Controller {
 		if ( null !== $request['theme'] ) {
 			update_user_meta( get_current_user_id(), self::META_THEME, $request['theme'] );
 		}
-		return rest_ensure_response( array( 'theme' => self::theme( get_current_user_id() ) ) );
+		if ( null !== $request['projects_view'] ) {
+			update_user_meta( get_current_user_id(), self::META_VIEW, $request['projects_view'] );
+		}
+		return rest_ensure_response(
+			array(
+				'theme'         => self::theme( get_current_user_id() ),
+				'projects_view' => self::projects_view( get_current_user_id() ),
+			)
+		);
 	}
 }

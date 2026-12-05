@@ -31,6 +31,7 @@ final class Migrator {
 			2 => array( __CLASS__, 'migrate_2' ),
 			3 => array( __CLASS__, 'migrate_3' ),
 			4 => array( __CLASS__, 'migrate_4' ),
+			5 => array( __CLASS__, 'migrate_5' ),
 		);
 	}
 
@@ -92,6 +93,15 @@ final class Migrator {
 	 * (local disk or Cloudflare R2). Existing rows default to local.
 	 */
 	public static function migrate_4() {
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		dbDelta( Schema::v1() );
+	}
+
+	/**
+	 * 0.3.0: Projects board. Phase dates per stage (Timeline), Scope + Brief
+	 * approvals (the gate out of Scope + Brief), and a scope-of-work field.
+	 */
+	public static function migrate_5() {
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		dbDelta( Schema::v1() );
 	}

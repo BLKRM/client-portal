@@ -113,7 +113,7 @@ final class Projects {
 		global $wpdb;
 		$p = Schema::table( 'projects' );
 		$o = Schema::table( 'orgs' );
-		$sql = "SELECT p.*, o.name AS org_name, o.slug AS org_slug FROM {$p} p JOIN {$o} o ON o.id = p.org_id";
+		$sql = "SELECT p.*, o.name AS org_name, o.slug AS org_slug, o.logo_attachment_id AS org_logo_id, o.accent_color AS org_accent FROM {$p} p JOIN {$o} o ON o.id = p.org_id";
 		if ( null !== $org_id ) {
 			$sql = $wpdb->prepare( $sql . ' WHERE p.org_id = %d', $org_id ); // phpcs:ignore
 		}
@@ -148,6 +148,7 @@ final class Projects {
 			'type'         => $type,
 			'stage'        => $stage,
 			'description'  => wp_kses_post( (string) ( $data['description'] ?? '' ) ),
+			'scope'        => wp_kses_post( (string) ( $data['scope'] ?? '' ) ),
 			'start_date'   => self::date_or_null( $data['start_date'] ?? '' ),
 			'due_date'     => self::date_or_null( $data['due_date'] ?? '' ),
 			'lead_user_id' => absint( $data['lead_user_id'] ?? 0 ),
@@ -155,7 +156,17 @@ final class Projects {
 		);
 		$t = Schema::table( 'projects' );
 		if ( $id ) {
+			$before = self::get( (int) $id );
+			if ( $before && $before->stage !== $stage ) {
+				$gate = self::gate_error( $before, $stage );
+				if ( $gate ) {
+					return $gate;
+				}
+			}
 			$wpdb->update( $t, $fields, array( 'id' => (int) $id ) ); // phpcs:ignore
+			if ( $before && $before->stage !== $stage ) {
+				Phases::record_move( (int) $id, $before->stage, $stage, current_time( 'Y-m-d' ) );
+			}
 			return (int) $id;
 		}
 		$fields['created_at'] = $fields['updated_at'];
@@ -164,12 +175,185 @@ final class Projects {
 	}
 
 	/**
+	 * Index of a stage in the pipeline (0-based; -1 if unknown).
+	 *
+	 * @param string $stage Stage key.
+	 * @return int
+	 */
+	public static function stage_index( $stage ) {
+		$i = array_search( (string) $stage, array_keys( self::stages() ), true );
+		return false === $i ? -1 : (int) $i;
+	}
+
+	/**
+	 * Whether a move is blocked by the Scope + Brief gate: going from
+	 * Discovery or Scope + Brief to Design or later needs both approvals.
+	 * Moving back is always allowed.
+	 *
+	 * @param string               $from   Current stage.
+	 * @param string               $to     Target stage.
+	 * @param array<string,string> $states Approval states by kind (from Approvals::states()).
+	 * @return string[] Kinds still missing approval (empty = allowed).
+	 */
+	public static function gate_missing( $from, $to, array $states ) {
+		$gate = self::stage_index( 'scope' );
+		if ( self::stage_index( $from ) > $gate || self::stage_index( $to ) <= $gate ) {
+			return array();
+		}
+		$missing = array();
+		foreach ( array_keys( Approvals::gate_kinds() ) as $kind ) {
+			if ( Approvals::APPROVED !== ( $states[ $kind ] ?? 'draft' ) ) {
+				$missing[] = $kind;
+			}
+		}
+		return $missing;
+	}
+
+	/**
+	 * Gate check for a real project, as a WP_Error (409) or null.
+	 *
+	 * @param object $project Project.
+	 * @param string $to      Target stage.
+	 * @return \WP_Error|null
+	 */
+	public static function gate_error( $project, $to ) {
+		$missing = self::gate_missing( $project->stage, $to, Approvals::states( Approvals::current( (int) $project->id ) ) );
+		if ( ! $missing ) {
+			return null;
+		}
+		$kinds = Approvals::gate_kinds();
+		$names = array_map( static function ( $k ) use ( $kinds ) { return $kinds[ $k ]; }, $missing );
+		return new \WP_Error(
+			'blkrm_gate',
+			sprintf(
+				/* translators: %s: "Scope of work and Creative brief" */
+				__( 'This project can\'t move past Scope + Brief yet. Waiting on the client\'s approval of: %s.', 'blkrm-portal' ),
+				implode( ' + ', $names )
+			),
+			array(
+				'status'  => 409,
+				'missing' => $missing,
+			)
+		);
+	}
+
+	/**
+	 * Move a project to another stage (staff), enforcing the gate.
+	 *
+	 * @param int    $id      Project ID.
+	 * @param string $to      Target stage.
+	 * @param int    $user_id Staff user.
+	 * @return object|\WP_Error Updated project.
+	 */
+	public static function move( $id, $to, $user_id ) {
+		global $wpdb;
+		$project = self::get( $id );
+		if ( ! $project ) {
+			return new \WP_Error( 'blkrm_not_found', __( 'Project not found.', 'blkrm-portal' ), array( 'status' => 404 ) );
+		}
+		if ( ! isset( self::stages()[ $to ] ) ) {
+			return new \WP_Error( 'blkrm_stage', __( 'Unknown stage.', 'blkrm-portal' ), array( 'status' => 400 ) );
+		}
+		if ( $project->stage === $to ) {
+			return $project;
+		}
+		$gate = self::gate_error( $project, $to );
+		if ( $gate ) {
+			return $gate;
+		}
+		$wpdb->update( Schema::table( 'projects' ), array( 'stage' => $to, 'updated_at' => gmdate( 'Y-m-d H:i:s' ) ), array( 'id' => (int) $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		Phases::record_move( (int) $id, $project->stage, $to, current_time( 'Y-m-d' ) );
+		\BLKRM\Portal\Audit\AuditLog::record(
+			'project_stage_changed',
+			array(
+				'user_id'     => (int) $user_id,
+				'org_id'      => (int) $project->org_id,
+				'project_id'  => (int) $id,
+				'object_type' => 'project',
+				'object_id'   => (int) $id,
+				'details'     => array(
+					'from' => $project->stage,
+					'to'   => $to,
+				),
+			)
+		);
+		return self::get( $id );
+	}
+
+	/**
+	 * Progress %: share of milestones done when there are milestones,
+	 * otherwise how far along the pipeline the project is. Delivered = 100.
+	 *
+	 * @param string $stage Stage.
+	 * @param int    $done  Milestones done.
+	 * @param int    $total Milestones in total.
+	 * @return int 0-100
+	 */
+	public static function progress( $stage, $done, $total ) {
+		if ( 'delivered' === $stage ) {
+			return 100;
+		}
+		if ( $total > 0 ) {
+			return (int) round( 100 * max( 0, min( $done, $total ) ) / $total );
+		}
+		$last = count( self::stages() ) - 1;
+		return (int) round( 100 * max( 0, self::stage_index( $stage ) ) / $last );
+	}
+
+	/**
+	 * Projects with everything the Board and Grid show: progress, next
+	 * milestone, approval flag, lead, client logo.
+	 *
+	 * @param int|null $org_id Org ID, or null for all (staff).
+	 * @return object[]
+	 */
+	public static function board( $org_id = null ) {
+		$projects   = self::list_for( $org_id );
+		$ids        = array_map( static function ( $p ) { return (int) $p->id; }, $projects );
+		$milestones = Milestones::for_projects( $ids );
+		$pending    = Approvals::pending_for( $ids );
+		$names      = array();
+		foreach ( $projects as $p ) {
+			$list  = $milestones[ (int) $p->id ] ?? array();
+			$done  = count( array_filter( $list, static function ( $m ) { return Milestones::DONE === $m->status; } ) );
+			$next  = Milestones::next( $list );
+			$lead  = (int) $p->lead_user_id;
+			if ( $lead && ! isset( $names[ $lead ] ) ) {
+				$u              = get_userdata( $lead );
+				$names[ $lead ] = $u ? $u->display_name : '';
+			}
+			$p->progress       = self::progress( $p->stage, $done, count( $list ) );
+			$p->next_name      = $next ? $next->name : '';
+			$p->next_date      = $next ? $next->due_date : null;
+			$p->needs_approval = isset( $pending[ (int) $p->id ] );
+			$p->lead_name      = $lead ? $names[ $lead ] : '';
+			$p->logo_url       = ! empty( $p->org_logo_id ) ? (string) wp_get_attachment_image_url( (int) $p->org_logo_id, 'thumbnail' ) : '';
+		}
+		return $projects;
+	}
+
+	/**
+	 * Staff users (project lead choices).
+	 *
+	 * @return \WP_User[]
+	 */
+	public static function staff_users() {
+		return get_users(
+			array(
+				'capability' => \BLKRM\Portal\Auth\Roles::CAP_MANAGE,
+				'orderby'    => 'display_name',
+				'fields'     => array( 'ID', 'display_name' ),
+			)
+		);
+	}
+
+	/**
 	 * Validate a Y-m-d date.
 	 *
 	 * @param string $value Input.
 	 * @return string|null
 	 */
-	private static function date_or_null( $value ) {
+	public static function date_or_null( $value ) {
 		$value = trim( (string) $value );
 		$d     = \DateTime::createFromFormat( 'Y-m-d', $value );
 		return ( $d && $d->format( 'Y-m-d' ) === $value ) ? $value : null;

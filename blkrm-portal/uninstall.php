@@ -38,4 +38,5 @@ if ( defined( 'BLKRM_PORTAL_DELETE_DATA' ) && true === BLKRM_PORTAL_DELETE_DATA 
 		delete_option( $option );
 	}
 	delete_metadata( 'user', 0, 'blkrm_portal_theme', '', true );
+	delete_metadata( 'user', 0, 'blkrm_portal_projects_view', '', true );
 }

@@ -4,7 +4,7 @@ Tags: client portal, project management, file sharing, approvals
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.2.0
+Stable tag: 0.3.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -18,6 +18,8 @@ A private, BLKRM-branded portal at /portal/ where clients sign in to follow thei
 * Co-branded login per client (/portal/login/client-name/)
 * Chunked, resumable uploads up to 2 GB, encrypted at rest
 * Signed, short-lived download links with access checks
+* Projects Board (by stage) and Grid, with a Scope + Brief approval gate
+* Project Timeline with phases, milestones and a today line
 * File versions and an audit log
 * Light and dark mode
 
@@ -31,6 +33,15 @@ Forked from WP Agency Hub by Seth Shoultes (GPL-2.0-or-later).
 4. Add clients, people and projects.
 
 == Changelog ==
+
+= 0.3.0 =
+* Projects: Board view (one column per stage) and Grid view (sortable); the choice is remembered per person. Filters for type, client, stage and lead.
+* Staff drag cards between stages, or use Move to. Clients see the board read-only.
+* Scope + Brief gate: a project moves to Design only after the client approves the scope of work and the creative brief. Approve / request changes, with full history.
+* Project page tabs: Overview, Timeline, To-dos, Files, Feedback, Messages, Activity.
+* Timeline: phase bars, milestone diamonds and a today line. Staff manage milestones and phase dates in the portal.
+* Projects in WP Admin gain a Lead and a Scope of work field.
+* Database update 5 (phase dates, approvals, scope of work). Runs automatically.
 
 = 0.2.0 =
 * Cloudflare R2 storage: private bucket, keys in wp-config.php, files stay encrypted by the portal before they leave the site.

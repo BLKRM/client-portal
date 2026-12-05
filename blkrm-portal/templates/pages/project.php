@@ -1,14 +1,16 @@
 <?php
 /**
- * Project detail. Phase 0 ships the stage tracker and the secure Files panel
- * (chunked encrypted uploads + signed downloads). Timeline, to-dos and
- * feedback tabs arrive in later phases.
+ * Project detail: header, approval banner, and tabs
+ * (Overview · Timeline · To-dos · Files · Feedback · Messages · Activity).
+ * To-dos, Feedback and Messages arrive in later phases.
  *
  * @package BLKRM\Portal
  *
  * @var array $ctx Context.
  */
 
+use BLKRM\Portal\Data\Approvals;
+use BLKRM\Portal\Data\Milestones;
 use BLKRM\Portal\Data\Orgs;
 use BLKRM\Portal\Data\Projects;
 use BLKRM\Portal\Portal\Pages;
@@ -16,86 +18,432 @@ use BLKRM\Portal\Portal\Router;
 
 defined( 'ABSPATH' ) || exit;
 
-$project = $ctx['project'];
-$stages  = Projects::stages();
-$keys    = array_keys( $stages );
-$idx     = (int) array_search( $project->stage, $keys, true );
-$org     = Orgs::get( (int) $project->org_id );
+$project   = $ctx['project'];
+$pid       = (int) $project->id;
+$is_staff  = $ctx['is_staff'];
+$stages    = Projects::stages();
+$keys      = array_keys( $stages );
+$idx       = Projects::stage_index( $project->stage );
+$org       = Orgs::get( (int) $project->org_id );
+$kinds     = Approvals::gate_kinds();
+$statuses  = Approvals::statuses();
+$approvals = $ctx['approvals'];
+$owners    = array_values( array_filter( $ctx['members'], static function ( $m ) { return Orgs::ROLE_OWNER === $m->org_role; } ) );
+$owner     = $owners ? $owners[0]->display_name : '';
+$waiting   = array_filter( $approvals, static function ( $a ) { return $a && Approvals::IN_REVIEW === $a->status; } );
+$tl        = $ctx['timeline'];
+$admin_url = admin_url( 'admin.php?page=blkrm-portal-projects&project=' . $pid );
+
+$tabs = array(
+	'overview' => __( 'Overview', 'blkrm-portal' ),
+	'timeline' => __( 'Timeline', 'blkrm-portal' ),
+	'todos'    => __( 'To-dos', 'blkrm-portal' ),
+	'files'    => __( 'Files', 'blkrm-portal' ),
+	'feedback' => __( 'Feedback', 'blkrm-portal' ),
+	'messages' => __( 'Messages', 'blkrm-portal' ),
+	'activity' => __( 'Activity', 'blkrm-portal' ),
+);
+
+/**
+ * Approve / request-changes controls for one approval.
+ *
+ * @param object $a Approval row.
+ */
+$decide = static function ( $a ) use ( $is_staff ) {
+	?>
+	<form class="decide" data-blkrm-decide="<?php echo (int) $a->id; ?>">
+		<div class="decide__btns">
+			<button type="submit" class="btn btn--accent" name="decision" value="approved"><?php echo $is_staff ? esc_html__( 'Mark approved', 'blkrm-portal' ) : esc_html__( 'Approve', 'blkrm-portal' ); ?></button>
+			<button type="button" class="btn btn--ghost" data-blkrm-changes><?php esc_html_e( 'Request changes', 'blkrm-portal' ); ?></button>
+		</div>
+		<div class="decide__note" hidden>
+			<label class="field">
+				<span class="field__label"><?php esc_html_e( 'What should change?', 'blkrm-portal' ); ?></span>
+				<textarea name="note" rows="3"></textarea>
+			</label>
+			<button type="submit" class="btn btn--ghost" name="decision" value="changes_requested"><?php esc_html_e( 'Send change request', 'blkrm-portal' ); ?></button>
+		</div>
+		<?php if ( $is_staff ) : ?>
+			<p class="muted small"><?php esc_html_e( 'You’re recording the client’s decision. It’s saved as “on the client’s behalf”.', 'blkrm-portal' ); ?></p>
+		<?php endif; ?>
+	</form>
+	<?php
+};
 ?>
 <a class="back" href="<?php echo esc_url( Router::url( 'projects' ) ); ?>"><?php echo Pages::icon( 'back', 14 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php esc_html_e( 'All projects', 'blkrm-portal' ); ?></a>
 
 <div class="page-head">
 	<div class="stack-sm">
-		<span class="eyebrow"><?php echo esc_html( strtoupper( ( $org ? $org->name : '' ) . ' · ' . Projects::type_labels( $project->type ) ) ); ?></span>
-		<h1 class="headline"><?php echo esc_html( strtoupper( $project->name ) ); ?><span class="dot">.</span></h1>
+		<span class="eyebrow"><?php echo esc_html( ( $org ? $org->name : '' ) . ' · ' . Projects::type_labels( $project->type ) ); ?></span>
+		<h1 class="headline"><?php echo esc_html( $project->name ); ?><span class="dot">.</span></h1>
 		<p class="meta">
 			<?php esc_html_e( 'Due', 'blkrm-portal' ); ?> <strong><?php echo esc_html( Pages::date( $project->due_date ) ); ?></strong>
+			<?php if ( $ctx['lead'] ) : ?>
+				&nbsp;·&nbsp; <?php esc_html_e( 'Lead', 'blkrm-portal' ); ?> <strong><?php echo esc_html( $ctx['lead'] ); ?></strong>
+			<?php endif; ?>
 			<?php if ( $project->start_date ) : ?>
 				&nbsp;·&nbsp; <?php esc_html_e( 'Started', 'blkrm-portal' ); ?> <strong><?php echo esc_html( Pages::date( $project->start_date ) ); ?></strong>
 			<?php endif; ?>
 		</p>
 	</div>
+	<div class="head-side">
+		<?php if ( $ctx['members'] ) : ?>
+			<ul class="people" aria-label="<?php esc_attr_e( 'People on this project', 'blkrm-portal' ); ?>">
+				<?php foreach ( array_slice( $ctx['members'], 0, 5 ) as $m ) : ?>
+					<li class="people__p" title="<?php echo esc_attr( $m->display_name ); ?>"><span aria-hidden="true"><?php echo esc_html( Pages::initials( $m->display_name ) ); ?></span><span class="sr-only"><?php echo esc_html( $m->display_name ); ?></span></li>
+				<?php endforeach; ?>
+				<?php if ( count( $ctx['members'] ) > 5 ) : ?>
+					<li class="people__p people__more">+<?php echo (int) ( count( $ctx['members'] ) - 5 ); ?></li>
+				<?php endif; ?>
+			</ul>
+		<?php endif; ?>
+		<?php if ( $is_staff ) : ?>
+			<a class="btn btn--ghost" href="<?php echo esc_url( $admin_url ); ?>"><?php esc_html_e( 'Edit project', 'blkrm-portal' ); ?></a>
+		<?php endif; ?>
+	</div>
 </div>
 
-<ol class="tracker" aria-label="<?php esc_attr_e( 'Project stages', 'blkrm-portal' ); ?>">
-	<?php foreach ( $keys as $i => $k ) : ?>
-		<li class="tracker__s<?php echo $i < $idx ? ' is-done' : ( $i === $idx ? ' is-current' : '' ); ?>"<?php echo $i === $idx ? ' aria-current="step"' : ''; ?>>
-			<span class="tracker__bar"></span>
-			<span class="tracker__label"><?php echo esc_html( sprintf( '%02d', $i + 1 ) . '  ' . $stages[ $k ] ); ?></span>
-		</li>
-	<?php endforeach; ?>
-</ol>
-
-<?php if ( $project->description ) : ?>
-	<section class="panel panel--pad">
-		<h2 class="title"><?php esc_html_e( 'The brief', 'blkrm-portal' ); ?><span class="dot">.</span></h2>
-		<div class="prose"><?php echo wp_kses_post( wpautop( $project->description ) ); ?></div>
-	</section>
-<?php endif; ?>
-
-<section class="panel" aria-labelledby="files-title">
-	<div class="panel__head">
-		<h2 id="files-title" class="title"><?php esc_html_e( 'Files', 'blkrm-portal' ); ?><span class="dot">.</span></h2>
-		<span class="muted small"><?php echo Pages::icon( 'lock', 14 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php echo esc_html( sprintf( /* translators: %d: hours */ __( 'Encrypted · download links last %d hours', 'blkrm-portal' ), (int) ( \BLKRM\Portal\Files\SignedUrl::default_ttl() / 3600 ) ) ); ?></span>
-	</div>
-
-	<div class="uploader" data-blkrm-uploader data-project-id="<?php echo (int) $project->id; ?>">
-		<label class="dropzone">
-			<input type="file" multiple class="sr-only" data-blkrm-file-input>
-			<?php echo Pages::icon( 'upload', 28 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-			<span class="dropzone__title"><?php esc_html_e( 'Drop files here, or browse', 'blkrm-portal' ); ?></span>
-			<span class="muted small">
+<?php foreach ( $waiting as $kind => $a ) : ?>
+	<section class="banner" aria-label="<?php esc_attr_e( 'Approval needed', 'blkrm-portal' ); ?>">
+		<div class="banner__text">
+			<span class="flag"><?php esc_html_e( 'Approval', 'blkrm-portal' ); ?></span>
+			<p>
+				<strong><?php echo esc_html( $kinds[ $kind ] ); ?></strong>
 				<?php
-				printf(
-					/* translators: %s: max upload size */
-					esc_html__( 'Up to %s per file · PDF, AI, PSD, INDD, TIFF, ZIP + more · uploads resume if your connection drops', 'blkrm-portal' ),
-					esc_html( size_format( \BLKRM\Portal\Files\UploadService::max_file_bytes() ) )
-				);
+				if ( $ctx['can_approve'] && ! $is_staff ) {
+					esc_html_e( 'is ready for your approval. Read it under Overview, then approve or ask for changes.', 'blkrm-portal' );
+				} elseif ( $owner ) {
+					/* translators: %s: client owner's name */
+					echo esc_html( sprintf( __( 'is waiting for %s to approve.', 'blkrm-portal' ), $owner ) );
+				} else {
+					esc_html_e( 'is waiting for the client’s approval.', 'blkrm-portal' );
+				}
 				?>
-			</span>
-		</label>
-		<ul class="uploads" data-blkrm-upload-list aria-live="polite"></ul>
+			</p>
+		</div>
+		<?php if ( $ctx['can_approve'] ) : ?>
+			<a class="btn btn--accent" href="#approve-<?php echo esc_attr( $kind ); ?>" data-blkrm-tab-link="overview"><?php esc_html_e( 'Review', 'blkrm-portal' ); ?></a>
+		<?php endif; ?>
+	</section>
+<?php endforeach; ?>
+
+<div class="tabs" data-blkrm-tabs>
+	<div class="tabs__list" role="tablist" aria-label="<?php esc_attr_e( 'Project sections', 'blkrm-portal' ); ?>">
+		<?php foreach ( $tabs as $tk => $tl_label ) : ?>
+			<a class="tabs__tab" role="tab" id="tab-<?php echo esc_attr( $tk ); ?>" href="#<?php echo esc_attr( $tk ); ?>" aria-controls="panel-<?php echo esc_attr( $tk ); ?>" aria-selected="<?php echo 'overview' === $tk ? 'true' : 'false'; ?>"<?php echo 'overview' === $tk ? '' : ' tabindex="-1"'; ?>><?php echo esc_html( $tl_label ); ?><?php echo 'files' === $tk && $ctx['files'] ? ' <span class="tabs__n">' . count( $ctx['files'] ) . '</span>' : ''; ?></a>
+		<?php endforeach; ?>
 	</div>
 
-	<?php if ( ! $ctx['files'] ) : ?>
-		<p class="empty"><?php esc_html_e( 'No files yet.', 'blkrm-portal' ); ?></p>
-	<?php else : ?>
-		<ul class="files">
-			<?php foreach ( $ctx['files'] as $f ) : ?>
-				<?php $ext = strtoupper( (string) pathinfo( $f->name, PATHINFO_EXTENSION ) ); ?>
-				<li class="file">
-					<span class="file__ext" aria-hidden="true"><?php echo esc_html( substr( $ext, 0, 4 ) ); ?></span>
-					<span class="file__info">
-						<span class="file__name"><?php echo esc_html( $f->name ); ?></span>
-						<span class="muted small">
-							<?php echo esc_html( 'v' . (int) $f->version . ' · ' . size_format( (int) $f->size, 1 ) . ' · ' . $f->uploader_name . ' · ' . mysql2date( 'M j, Y', get_date_from_gmt( $f->updated_at ) ) ); ?>
-						</span>
+	<?php /* ---------- Overview ---------- */ ?>
+	<section class="tabs__panel stack" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
+		<div class="panel panel--pad stack-sm">
+			<div class="row-between">
+				<h2 class="title"><?php esc_html_e( 'Stage', 'blkrm-portal' ); ?><span class="dot">.</span></h2>
+				<span class="small"><span class="muted"><?php esc_html_e( 'Progress', 'blkrm-portal' ); ?></span> <strong><?php echo (int) $ctx['progress']; ?>%</strong></span>
+			</div>
+			<ol class="tracker" aria-label="<?php esc_attr_e( 'Project stages', 'blkrm-portal' ); ?>">
+				<?php foreach ( $keys as $i => $k ) : ?>
+					<li class="tracker__s<?php echo $i < $idx ? ' is-done' : ( $i === $idx ? ' is-current' : '' ); ?>"<?php echo $i === $idx ? ' aria-current="step"' : ''; ?>>
+						<span class="tracker__bar"></span>
+						<span class="tracker__label"><?php echo esc_html( sprintf( '%02d', $i + 1 ) . '  ' . $stages[ $k ] ); ?></span>
+					</li>
+				<?php endforeach; ?>
+			</ol>
+			<?php if ( $is_staff ) : ?>
+				<label class="inline-field">
+					<span><?php esc_html_e( 'Move to', 'blkrm-portal' ); ?></span>
+					<select data-blkrm-move="<?php echo (int) $pid; ?>" data-reload>
+						<?php foreach ( $stages as $sk => $sl ) : ?>
+							<option value="<?php echo esc_attr( $sk ); ?>" <?php selected( $project->stage, $sk ); ?>><?php echo esc_html( $sl ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</label>
+			<?php endif; ?>
+		</div>
+
+		<div class="panel">
+			<div class="panel__head">
+				<h2 class="title"><?php esc_html_e( 'Scope + Brief approvals', 'blkrm-portal' ); ?><span class="dot">.</span></h2>
+				<span class="muted small"><?php esc_html_e( 'Both are approved before design starts.', 'blkrm-portal' ); ?></span>
+			</div>
+			<ul class="approvals">
+				<?php foreach ( $kinds as $kind => $kind_label ) : ?>
+					<?php
+					$a     = $approvals[ $kind ];
+					$state = $a ? $a->status : 'draft';
+					$text  = 'scope' === $kind ? (string) $project->scope : (string) $project->description;
+					?>
+					<li class="approval" id="approve-<?php echo esc_attr( $kind ); ?>">
+						<div class="row-between">
+							<h3 class="approval__title"><?php echo esc_html( $kind_label ); ?></h3>
+							<span class="status status--<?php echo esc_attr( $state ); ?>"><?php echo esc_html( $statuses[ $state ] ); ?></span>
+						</div>
+						<?php if ( '' !== trim( wp_strip_all_tags( $a && Approvals::IN_REVIEW === $state ? (string) $a->snapshot : $text ) ) ) : ?>
+							<div class="prose approval__text"><?php echo wp_kses_post( wpautop( $a && Approvals::IN_REVIEW === $state ? (string) $a->snapshot : $text ) ); ?></div>
+						<?php else : ?>
+							<p class="muted small"><?php echo $is_staff ? esc_html__( 'Not written yet. Add it with Edit project.', 'blkrm-portal' ) : esc_html__( 'BLKRM is still writing this.', 'blkrm-portal' ); ?></p>
+						<?php endif; ?>
+						<?php if ( $a && $a->decided_at ) : ?>
+							<p class="muted small">
+								<?php
+								echo esc_html(
+									sprintf(
+										/* translators: 1: status, 2: person, 3: date */
+										__( '%1$s by %2$s on %3$s', 'blkrm-portal' ),
+										$statuses[ $a->status ],
+										$a->decided_name ? $a->decided_name : __( 'someone', 'blkrm-portal' ),
+										mysql2date( 'M j, Y', get_date_from_gmt( $a->decided_at ) )
+									) . ( $a->on_behalf ? ' ' . __( '(on the client’s behalf)', 'blkrm-portal' ) : '' )
+								);
+								?>
+							</p>
+							<?php if ( $a->note ) : ?>
+								<blockquote class="quote"><?php echo esc_html( $a->note ); ?></blockquote>
+							<?php endif; ?>
+						<?php endif; ?>
+						<?php if ( Approvals::IN_REVIEW === $state && $ctx['can_approve'] ) : ?>
+							<?php $decide( $a ); ?>
+						<?php elseif ( $is_staff && Approvals::IN_REVIEW !== $state ) : ?>
+							<button type="button" class="btn btn--ghost" data-blkrm-request-approval="<?php echo esc_attr( $kind ); ?>" data-project="<?php echo (int) $pid; ?>"><?php echo Approvals::APPROVED === $state ? esc_html__( 'Send again', 'blkrm-portal' ) : esc_html__( 'Send for approval', 'blkrm-portal' ); ?></button>
+						<?php endif; ?>
+					</li>
+				<?php endforeach; ?>
+			</ul>
+			<?php if ( count( $ctx['history'] ) > 0 ) : ?>
+				<details class="history">
+					<summary><?php esc_html_e( 'Approval history', 'blkrm-portal' ); ?></summary>
+					<ol class="history__list">
+						<?php foreach ( $ctx['history'] as $h ) : ?>
+							<li>
+								<strong><?php echo esc_html( $kinds[ $h->kind ] ?? $h->kind ); ?></strong> ·
+								<?php
+								echo esc_html(
+									sprintf(
+										/* translators: 1: person, 2: date */
+										__( 'sent by %1$s on %2$s', 'blkrm-portal' ),
+										$h->requested_name ? $h->requested_name : '—',
+										mysql2date( 'M j, Y', get_date_from_gmt( $h->requested_at ) )
+									)
+								);
+								?>
+								· <span class="status status--<?php echo esc_attr( $h->status ); ?>"><?php echo esc_html( $statuses[ $h->status ] ?? $h->status ); ?></span>
+								<?php if ( $h->decided_at ) : ?>
+									<?php echo esc_html( sprintf( /* translators: 1: person, 2: date */ __( 'by %1$s on %2$s', 'blkrm-portal' ), $h->decided_name ? $h->decided_name : '—', mysql2date( 'M j, Y', get_date_from_gmt( $h->decided_at ) ) ) . ( $h->on_behalf ? ' ' . __( '(on the client’s behalf)', 'blkrm-portal' ) : '' ) ); ?>
+								<?php endif; ?>
+							</li>
+						<?php endforeach; ?>
+					</ol>
+				</details>
+			<?php endif; ?>
+		</div>
+
+		<?php $upcoming = array_values( array_filter( $ctx['milestones'], static function ( $m ) { return Milestones::DONE !== $m->status; } ) ); ?>
+		<div class="panel">
+			<div class="panel__head">
+				<h2 class="title"><?php esc_html_e( 'Coming up', 'blkrm-portal' ); ?><span class="dot">.</span></h2>
+				<a class="link small" href="#timeline" data-blkrm-tab-link="timeline"><?php esc_html_e( 'View timeline', 'blkrm-portal' ); ?></a>
+			</div>
+			<?php if ( ! $upcoming ) : ?>
+				<p class="empty"><?php esc_html_e( 'No upcoming milestones.', 'blkrm-portal' ); ?></p>
+			<?php else : ?>
+				<ul class="list">
+					<?php foreach ( array_slice( $upcoming, 0, 4 ) as $m ) : ?>
+						<li class="list__row list__row--2"><span class="ms-name"><span class="diamond" aria-hidden="true"></span><?php echo esc_html( $m->name ); ?></span><span class="strong small"><?php echo esc_html( Pages::date( $m->due_date ) ); ?></span></li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+		</div>
+	</section>
+
+	<?php /* ---------- Timeline ---------- */ ?>
+	<section class="tabs__panel stack" role="tabpanel" id="panel-timeline" aria-labelledby="tab-timeline">
+		<div class="panel">
+			<div class="panel__head">
+				<h2 class="title"><?php esc_html_e( 'Timeline', 'blkrm-portal' ); ?><span class="dot">.</span></h2>
+				<span class="legend small muted"><span class="legend__bar"></span> <?php esc_html_e( 'Phase', 'blkrm-portal' ); ?> <span class="diamond" aria-hidden="true"></span> <?php esc_html_e( 'Milestone', 'blkrm-portal' ); ?> <span class="legend__today"></span> <?php esc_html_e( 'Today', 'blkrm-portal' ); ?></span>
+			</div>
+			<?php if ( ! $tl ) : ?>
+				<p class="empty"><?php echo $is_staff ? esc_html__( 'No dates yet. Add phase dates or milestones below.', 'blkrm-portal' ) : esc_html__( 'BLKRM hasn’t planned the dates yet.', 'blkrm-portal' ); ?></p>
+			<?php else : ?>
+				<div class="gantt-wrap">
+					<div class="gantt" role="img" aria-label="<?php echo esc_attr( sprintf( /* translators: 1: start date, 2: end date */ __( 'Timeline from %1$s to %2$s. The same dates are listed below.', 'blkrm-portal' ), Pages::date( $tl['from'] ), Pages::date( $tl['until'] ) ) ); ?>">
+						<div class="gantt__row gantt__row--head">
+							<span class="gantt__label"><?php echo 'week' === ( $tl['ticks'][0]['unit'] ?? 'week' ) ? esc_html__( 'Week of', 'blkrm-portal' ) : esc_html__( 'Month', 'blkrm-portal' ); ?></span>
+							<span class="gantt__track">
+								<?php foreach ( $tl['ticks'] as $tick ) : ?>
+									<span class="gantt__tick" style="left:<?php echo esc_attr( $tick['left'] ); ?>%"><?php echo esc_html( date_i18n( 'week' === $tick['unit'] ? 'M j' : 'M Y', strtotime( $tick['date'] ) ) ); ?></span>
+								<?php endforeach; ?>
+							</span>
+						</div>
+						<?php foreach ( $tl['rows'] as $stage => $row ) : ?>
+							<?php $si = Projects::stage_index( $stage ); ?>
+							<div class="gantt__row">
+								<span class="gantt__label<?php echo $si === $idx ? ' is-current' : ''; ?>"><?php echo esc_html( sprintf( '%02d', $si + 1 ) . ' ' . $stages[ $stage ] ); ?></span>
+								<span class="gantt__track">
+									<?php foreach ( $tl['ticks'] as $tick ) : ?>
+										<span class="gantt__grid" style="left:<?php echo esc_attr( $tick['left'] ); ?>%"></span>
+									<?php endforeach; ?>
+									<?php if ( $row ) : ?>
+										<span class="gantt__bar<?php echo $si < $idx ? ' is-done' : ( $si === $idx ? ' is-current' : '' ); ?><?php echo $row['width'] < 8 ? ( $row['left'] + $row['width'] > 85 ? ' is-narrow is-end' : ' is-narrow' ) : ''; ?>" style="left:<?php echo esc_attr( $row['left'] ); ?>%;width:<?php echo esc_attr( $row['width'] ); ?>%" title="<?php echo esc_attr( Pages::short_date( $row['start'] ) . ' – ' . Pages::short_date( $row['end'] ) ); ?>"><span class="gantt__range"><?php echo esc_html( Pages::short_date( $row['start'] ) . ' – ' . Pages::short_date( $row['end'] ) ); ?></span></span>
+									<?php endif; ?>
+								</span>
+							</div>
+						<?php endforeach; ?>
+						<div class="gantt__row gantt__row--marks">
+							<span class="gantt__label"><?php esc_html_e( 'Milestones', 'blkrm-portal' ); ?></span>
+							<span class="gantt__track">
+								<?php foreach ( $tl['marks'] as $mark ) : ?>
+									<span class="gantt__mark<?php echo $mark['done'] ? ' is-done' : ''; ?>" style="left:<?php echo esc_attr( $mark['left'] ); ?>%" title="<?php echo esc_attr( $mark['name'] . ' · ' . Pages::short_date( $mark['date'] ) ); ?>"><span class="diamond"></span></span>
+								<?php endforeach; ?>
+							</span>
+						</div>
+						<?php if ( null !== $tl['today'] ) : ?>
+							<span class="gantt__today-wrap" aria-hidden="true"><span class="gantt__today" style="left:<?php echo esc_attr( $tl['today'] ); ?>%"><span><?php esc_html_e( 'Today', 'blkrm-portal' ); ?></span></span></span>
+						<?php endif; ?>
+					</div>
+				</div>
+			<?php endif; ?>
+		</div>
+
+		<div class="panel">
+			<div class="panel__head">
+				<h2 class="title"><?php esc_html_e( 'Milestones', 'blkrm-portal' ); ?><span class="dot">.</span></h2>
+				<span class="muted small"><?php esc_html_e( 'Also shown on your Home calendar', 'blkrm-portal' ); ?></span>
+			</div>
+			<?php if ( ! $ctx['milestones'] ) : ?>
+				<p class="empty"><?php esc_html_e( 'No milestones yet.', 'blkrm-portal' ); ?></p>
+			<?php else : ?>
+				<ul class="list" data-blkrm-milestones>
+					<?php foreach ( $ctx['milestones'] as $m ) : ?>
+						<?php $done = Milestones::DONE === $m->status; ?>
+						<li class="list__row ms<?php echo $done ? ' is-done' : ''; ?>" data-milestone="<?php echo (int) $m->id; ?>">
+							<?php if ( $is_staff ) : ?>
+								<label class="check ms-name"><input type="checkbox" data-blkrm-ms-done <?php checked( $done ); ?>> <span><?php echo esc_html( $m->name ); ?></span></label>
+							<?php else : ?>
+								<span class="ms-name"><span class="diamond<?php echo $done ? ' is-done' : ''; ?>" aria-hidden="true"></span><?php echo esc_html( $m->name ); ?><?php echo $done ? ' <span class="sr-only">' . esc_html__( '(done)', 'blkrm-portal' ) . '</span>' : ''; ?></span>
+							<?php endif; ?>
+							<span class="strong small nowrap"><?php echo esc_html( Pages::date( $m->due_date ) ); ?></span>
+							<?php if ( $is_staff ) : ?>
+								<button type="button" class="icon-btn icon-btn--sm" data-blkrm-ms-delete aria-label="<?php echo esc_attr( sprintf( /* translators: %s: milestone */ __( 'Remove %s', 'blkrm-portal' ), $m->name ) ); ?>"><?php echo Pages::icon( 'trash', 16 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></button>
+							<?php else : ?>
+								<span></span>
+							<?php endif; ?>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+			<?php if ( $is_staff ) : ?>
+				<form class="inline-form" data-blkrm-ms-add="<?php echo (int) $pid; ?>">
+					<label class="field field--grow"><span class="field__label"><?php esc_html_e( 'New milestone', 'blkrm-portal' ); ?></span><input type="text" name="name" required maxlength="255" placeholder="<?php esc_attr_e( 'e.g. First proof to client', 'blkrm-portal' ); ?>"></label>
+					<label class="field"><span class="field__label"><?php esc_html_e( 'Date', 'blkrm-portal' ); ?></span><input type="date" name="due_date"></label>
+					<button type="submit" class="btn btn--accent"><?php esc_html_e( 'Add', 'blkrm-portal' ); ?></button>
+				</form>
+			<?php endif; ?>
+		</div>
+
+		<?php if ( $is_staff ) : ?>
+			<details class="panel phase-edit">
+				<summary class="panel__head"><span class="title"><?php esc_html_e( 'Phase dates', 'blkrm-portal' ); ?><span class="dot">.</span></span> <span class="muted small"><?php esc_html_e( 'Moving a card fills these in automatically', 'blkrm-portal' ); ?></span></summary>
+				<form class="phase-form" data-blkrm-phases="<?php echo (int) $pid; ?>">
+					<table class="table table--compact">
+						<thead><tr><th scope="col"><?php esc_html_e( 'Stage', 'blkrm-portal' ); ?></th><th scope="col"><?php esc_html_e( 'Starts', 'blkrm-portal' ); ?></th><th scope="col"><?php esc_html_e( 'Ends', 'blkrm-portal' ); ?></th></tr></thead>
+						<tbody>
+							<?php foreach ( $ctx['phases'] as $stage => $dates ) : ?>
+								<tr>
+									<th scope="row"><?php echo esc_html( $stages[ $stage ] ); ?></th>
+									<td><input type="date" name="<?php echo esc_attr( $stage ); ?>[start]" value="<?php echo esc_attr( (string) $dates['start'] ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: stage */ __( '%s starts', 'blkrm-portal' ), $stages[ $stage ] ) ); ?>"></td>
+									<td><input type="date" name="<?php echo esc_attr( $stage ); ?>[end]" value="<?php echo esc_attr( (string) $dates['end'] ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: stage */ __( '%s ends', 'blkrm-portal' ), $stages[ $stage ] ) ); ?>"></td>
+								</tr>
+							<?php endforeach; ?>
+						</tbody>
+					</table>
+					<div class="phase-form__foot"><button type="submit" class="btn btn--accent"><?php esc_html_e( 'Save dates', 'blkrm-portal' ); ?></button></div>
+				</form>
+			</details>
+		<?php endif; ?>
+	</section>
+
+	<?php /* ---------- To-dos (Phase 2) ---------- */ ?>
+	<section class="tabs__panel" role="tabpanel" id="panel-todos" aria-labelledby="tab-todos">
+		<div class="panel panel--pad"><p class="muted"><?php esc_html_e( 'To-dos for this project arrive with the next update.', 'blkrm-portal' ); ?></p></div>
+	</section>
+
+	<?php /* ---------- Files ---------- */ ?>
+	<section class="tabs__panel" role="tabpanel" id="panel-files" aria-labelledby="tab-files">
+		<div class="panel">
+			<div class="panel__head">
+				<h2 class="title"><?php esc_html_e( 'Files', 'blkrm-portal' ); ?><span class="dot">.</span></h2>
+				<span class="muted small"><?php echo Pages::icon( 'lock', 14 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php echo esc_html( sprintf( /* translators: %d: hours */ __( 'Encrypted · download links last %d hours', 'blkrm-portal' ), (int) ( \BLKRM\Portal\Files\SignedUrl::default_ttl() / 3600 ) ) ); ?></span>
+			</div>
+
+			<div class="uploader" data-blkrm-uploader data-project-id="<?php echo (int) $pid; ?>">
+				<label class="dropzone">
+					<input type="file" multiple class="sr-only" data-blkrm-file-input>
+					<?php echo Pages::icon( 'upload', 28 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+					<span class="dropzone__title"><?php esc_html_e( 'Drop files here, or browse', 'blkrm-portal' ); ?></span>
+					<span class="muted small">
+						<?php
+						printf(
+							/* translators: %s: max upload size */
+							esc_html__( 'Up to %s per file · PDF, AI, PSD, INDD, TIFF, ZIP + more · uploads resume if your connection drops', 'blkrm-portal' ),
+							esc_html( size_format( \BLKRM\Portal\Files\UploadService::max_file_bytes() ) )
+						);
+						?>
 					</span>
-					<button type="button" class="btn btn--ghost" data-blkrm-download="<?php echo (int) $f->id; ?>">
-						<?php echo Pages::icon( 'down', 16 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php esc_html_e( 'Download', 'blkrm-portal' ); ?>
-					</button>
-				</li>
-			<?php endforeach; ?>
-		</ul>
-	<?php endif; ?>
-</section>
+				</label>
+				<ul class="uploads" data-blkrm-upload-list aria-live="polite"></ul>
+			</div>
+
+			<?php if ( ! $ctx['files'] ) : ?>
+				<p class="empty"><?php esc_html_e( 'No files yet.', 'blkrm-portal' ); ?></p>
+			<?php else : ?>
+				<ul class="files">
+					<?php foreach ( $ctx['files'] as $f ) : ?>
+						<?php $ext = strtoupper( (string) pathinfo( $f->name, PATHINFO_EXTENSION ) ); ?>
+						<li class="file">
+							<span class="file__ext" aria-hidden="true"><?php echo esc_html( substr( $ext, 0, 4 ) ); ?></span>
+							<span class="file__info">
+								<span class="file__name"><?php echo esc_html( $f->name ); ?></span>
+								<span class="muted small">
+									<?php echo esc_html( 'v' . (int) $f->version . ' · ' . size_format( (int) $f->size, 1 ) . ' · ' . $f->uploader_name . ' · ' . mysql2date( 'M j, Y', get_date_from_gmt( $f->updated_at ) ) ); ?>
+								</span>
+							</span>
+							<button type="button" class="btn btn--ghost" data-blkrm-download="<?php echo (int) $f->id; ?>">
+								<?php echo Pages::icon( 'down', 16 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php esc_html_e( 'Download', 'blkrm-portal' ); ?>
+							</button>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+		</div>
+	</section>
+
+	<?php /* ---------- Feedback (Phase 4) + Messages ---------- */ ?>
+	<section class="tabs__panel" role="tabpanel" id="panel-feedback" aria-labelledby="tab-feedback">
+		<div class="panel panel--pad"><p class="muted"><?php esc_html_e( 'Proofs with pinned comments and revision rounds arrive in a later update. For now, the scope and brief approvals are under Overview.', 'blkrm-portal' ); ?></p></div>
+	</section>
+	<section class="tabs__panel" role="tabpanel" id="panel-messages" aria-labelledby="tab-messages">
+		<div class="panel panel--pad"><p class="muted"><?php esc_html_e( 'Project messages arrive in a later update.', 'blkrm-portal' ); ?></p></div>
+	</section>
+
+	<?php /* ---------- Activity ---------- */ ?>
+	<section class="tabs__panel" role="tabpanel" id="panel-activity" aria-labelledby="tab-activity">
+		<div class="panel">
+			<?php if ( ! $ctx['activity'] ) : ?>
+				<p class="empty"><?php esc_html_e( 'Nothing has happened yet.', 'blkrm-portal' ); ?></p>
+			<?php else : ?>
+				<ol class="feed">
+					<?php foreach ( $ctx['activity'] as $ev ) : ?>
+						<li class="feed__item">
+							<span class="avatar avatar--sm" aria-hidden="true"><?php echo esc_html( Pages::initials( $ev->display_name ? $ev->display_name : '?' ) ); ?></span>
+							<span class="feed__text"><strong><?php echo esc_html( $ev->display_name ? $ev->display_name : __( 'Someone', 'blkrm-portal' ) ); ?></strong> <?php echo esc_html( Pages::activity_text( $ev, $is_staff ) ); ?></span>
+							<time class="muted small nowrap" datetime="<?php echo esc_attr( mysql2date( 'c', $ev->created_at ) ); ?>"><?php echo esc_html( mysql2date( 'M j, g:i a', get_date_from_gmt( $ev->created_at ) ) ); ?></time>
+						</li>
+					<?php endforeach; ?>
+				</ol>
+			<?php endif; ?>
+		</div>
+	</section>
+</div>
+
+<div class="toast" data-blkrm-toast role="status" aria-live="polite" hidden></div>

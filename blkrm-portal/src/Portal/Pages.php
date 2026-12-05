@@ -7,8 +7,13 @@
 
 namespace BLKRM\Portal\Portal;
 
+use BLKRM\Portal\Audit\AuditLog;
 use BLKRM\Portal\Auth\Access;
+use BLKRM\Portal\Data\Approvals;
 use BLKRM\Portal\Data\Files;
+use BLKRM\Portal\Data\Milestones;
+use BLKRM\Portal\Data\Phases;
+use BLKRM\Portal\Data\Timeline;
 use BLKRM\Portal\Data\Orgs;
 use BLKRM\Portal\Data\Projects;
 use BLKRM\Portal\Rest\PreferenceEndpoints;
@@ -53,7 +58,8 @@ final class Pages {
 
 			case 'projects':
 				$ctx['title']    = __( 'Projects', 'blkrm-portal' );
-				$ctx['projects'] = Projects::list_for( $scope );
+				$ctx['projects'] = Projects::board( $scope );
+				$ctx['view']     = PreferenceEndpoints::projects_view( $user_id );
 				$template        = 'projects';
 				break;
 
@@ -63,11 +69,24 @@ final class Pages {
 					$this->not_found( $ctx );
 					return;
 				}
-				$ctx['title']   = $project->name;
-				$ctx['project'] = $project;
-				$ctx['files']   = Files::list_for( array( 'project_id' => (int) $project->id ) );
-				$template       = 'project';
-				$ctx['route']   = 'projects';
+				$pid                = (int) $project->id;
+				$ctx['title']       = $project->name;
+				$ctx['project']     = $project;
+				$ctx['files']       = Files::list_for( array( 'project_id' => $pid ) );
+				$ctx['phases']      = Phases::for_project( $pid );
+				$ctx['milestones']  = Milestones::for_project( $pid );
+				$ctx['approvals']   = Approvals::current( $pid );
+				$ctx['history']     = Approvals::history( $pid );
+				$ctx['can_approve'] = Access::can_approve( $user_id, $pid );
+				$ctx['members']     = Orgs::members( (int) $project->org_id );
+				$ctx['activity']    = AuditLog::for_project( $pid, array_keys( self::activity_labels( $is_staff ) ) );
+				$ctx['timeline']    = Timeline::build( $ctx['phases'], $ctx['milestones'], $project->start_date, $project->due_date, current_time( 'Y-m-d' ) );
+				$done               = count( array_filter( $ctx['milestones'], static function ( $m ) { return Milestones::DONE === $m->status; } ) );
+				$ctx['progress']    = Projects::progress( $project->stage, $done, count( $ctx['milestones'] ) );
+				$lead               = $project->lead_user_id ? get_userdata( (int) $project->lead_user_id ) : null;
+				$ctx['lead']        = $lead ? $lead->display_name : '';
+				$template           = 'project';
+				$ctx['route']       = 'projects';
 				break;
 
 			case 'files':
@@ -137,6 +156,61 @@ final class Pages {
 	}
 
 	/**
+	 * Activity feed wording, by audit action. Clients don't see downloads.
+	 *
+	 * @param bool $is_staff Viewer is staff.
+	 * @return array<string, string> action => sentence ending, after the actor's name.
+	 */
+	public static function activity_labels( $is_staff ) {
+		$labels = array(
+			'project_created'            => __( 'created the project', 'blkrm-portal' ),
+			'project_updated'            => __( 'updated the project details', 'blkrm-portal' ),
+			'project_stage_changed'      => __( 'moved the project to %s', 'blkrm-portal' ),
+			'phases_updated'             => __( 'updated the phase dates', 'blkrm-portal' ),
+			'milestone_added'            => __( 'added the milestone “%s”', 'blkrm-portal' ),
+			'milestone_updated'          => __( 'updated the milestone “%s”', 'blkrm-portal' ),
+			'milestone_done'             => __( 'completed the milestone “%s”', 'blkrm-portal' ),
+			'milestone_reopened'         => __( 'reopened the milestone “%s”', 'blkrm-portal' ),
+			'milestone_deleted'          => __( 'removed the milestone “%s”', 'blkrm-portal' ),
+			'approval_requested'         => __( 'sent the %s for approval', 'blkrm-portal' ),
+			'approval_approved'          => __( 'approved the %s', 'blkrm-portal' ),
+			'approval_changes_requested' => __( 'requested changes to the %s', 'blkrm-portal' ),
+			'file_uploaded'              => __( 'uploaded %s', 'blkrm-portal' ),
+			'file_deleted'               => __( 'deleted %s', 'blkrm-portal' ),
+		);
+		if ( $is_staff ) {
+			$labels['file_downloaded'] = __( 'downloaded %s', 'blkrm-portal' );
+		}
+		return $labels;
+	}
+
+	/**
+	 * One activity sentence (without the actor).
+	 *
+	 * @param object $event    Audit row.
+	 * @param bool   $is_staff Viewer is staff.
+	 * @return string
+	 */
+	public static function activity_text( $event, $is_staff ) {
+		$labels  = self::activity_labels( $is_staff );
+		$details = json_decode( (string) $event->details, true );
+		$details = is_array( $details ) ? $details : array();
+		$label   = $labels[ $event->action ] ?? $event->action;
+		$arg     = '';
+		if ( 'project_stage_changed' === $event->action ) {
+			$arg = Projects::stages()[ $details['to'] ?? '' ] ?? '';
+		} elseif ( 0 === strpos( $event->action, 'approval_' ) ) {
+			$arg = strtolower( Approvals::gate_kinds()[ $details['kind'] ?? '' ] ?? '' );
+			if ( ! empty( $details['on_behalf'] ) ) {
+				$label .= ' ' . __( '(on the client’s behalf)', 'blkrm-portal' );
+			}
+		} else {
+			$arg = (string) ( $details['name'] ?? '' );
+		}
+		return false !== strpos( $label, '%s' ) ? sprintf( $label, $arg ) : $label;
+	}
+
+	/**
 	 * Inline SVG icon (stroke, currentColor).
 	 *
 	 * @param string $name Icon name.
@@ -157,6 +231,13 @@ final class Pages {
 			'down'   => '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/>',
 			'lock'   => '<rect x="4" y="11" width="16" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
 			'back'   => '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+			'rows'   => '<path d="M3 5h18M3 12h18M3 19h18"/>',
+			'cal'    => '<rect x="3" y="5" width="18" height="16"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+			'user'   => '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+			'add'    => '<path d="M12 5v14M5 12h14"/>',
+			'trash'  => '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"/>',
+			'arrows' => '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>',
+			'diamond' => '<path d="m12 3 9 9-9 9-9-9z"/>',
 		);
 		$inner = isset( $paths[ $name ] ) ? $paths[ $name ] : '';
 		return sprintf(
@@ -202,5 +283,15 @@ final class Pages {
 	 */
 	public static function date( $date ) {
 		return $date ? date_i18n( 'M j, Y', strtotime( $date ) ) : '—';
+	}
+
+	/**
+	 * Short date (e.g. "Dec 5") from Y-m-d.
+	 *
+	 * @param string|null $date Date.
+	 * @return string
+	 */
+	public static function short_date( $date ) {
+		return $date ? date_i18n( 'M j', strtotime( $date ) ) : '—';
 	}
 }

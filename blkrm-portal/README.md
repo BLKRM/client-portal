@@ -4,9 +4,10 @@ Password-protected client workspace for Black Room Creative. Forked from
 [WP Agency Hub](https://github.com/sethshoultes/wp-agency-hub) (GPL-2.0-or-later)
 and reworked. See [`../docs/PLAN.md`](../docs/PLAN.md) for the roadmap.
 
-**Status: Phase 0 (foundation).** Secure storage, roles, client organizations,
-app shell and login are done. Board / Grid, calendar, to-dos, requests and
-feedback come in Phases 1–4.
+**Status: Phase 1 (R2 + Projects).** Secure storage (site disk or Cloudflare R2),
+roles, client organizations, app shell, login, the Projects Board / Grid, project
+Timeline and the Scope + Brief approval gate are done. Calendar, to-dos, requests and
+proof feedback come in Phases 2–4.
 
 ## What Phase 0 includes
 
@@ -17,6 +18,11 @@ feedback come in Phases 1–4.
 | **Roles** | `blkrm_client` (portal only, blocked from wp-admin), `blkrm_staff` (manages clients/projects/files without being a WP admin), admin (plus settings). |
 | **Client organizations** | Each client is an org with **seats** (default 4), an optional storage limit and an optional logo. Staff add or invite people; new accounts get a set-password email. |
 | **Projects** | The six BLKRM stages: Discovery → Scope + Brief → Design → Proofing → Production / Print → Delivered. |
+| **Board / Grid** (0.3.0) | *Projects* shows a Board (one column per stage) or a Grid (sortable table); each person's choice is remembered. Filter by type, client (staff), stage (grid) and lead. Cards show the client logo, type, progress, next milestone, due date and an **Approval** flag. Staff drag cards between columns (or use *Move to*, which works by keyboard and on phones); clients see the board read-only. |
+| **Scope + Brief gate** (0.3.0) | A project can't move from Discovery or Scope + Brief to Design or later until the client has approved **both** the scope of work and the creative brief. Staff send each one for approval from the project's Overview; the client org's **owner** approves or requests changes (with a note). Staff can record a decision on the client's behalf, which the history marks as such. Every send and decision is kept, with a copy of the text that was approved. Moving back is always allowed. A project *created* at a later stage (work already in progress) isn't gated. |
+| **Project detail** (0.3.0) | Tabs: Overview (stage, approvals, coming up) · Timeline · To-dos · Files · Feedback · Messages · Activity. To-dos, Feedback and Messages are placeholders until Phases 2–4. |
+| **Timeline** (0.3.0) | Gantt bars per stage with milestone diamonds and a "today" line; weekly ticks, monthly for long projects. Staff add, complete and remove milestones and edit phase dates. Moving a project forward fills in empty dates (the stage it leaves ends today, the next starts today). Progress = milestones done ÷ milestones, or the stage's place in the pipeline when there are none; Delivered = 100%. |
+| **Activity** (0.3.0) | Per-project feed from the audit log: stage moves, approvals, milestones, uploads. Downloads show to staff only. |
 | **Uploads** | Chunked (8 MB), resumable, SHA-256-checked per chunk, any order, retries with backoff. Files up to 2 GB by default. Extension allow-list for print formats; content sniffing blocks HTML/SVG/PHP/executables. |
 | **Storage** | Every file is **encrypted at rest** (XChaCha20-Poly1305, per-file keys, chunked format allowing fast byte-range reads) and stored under a **random name** in a private folder, outside the web root when the host allows. |
 | **Downloads** | Signed links (24 h by default; 1 / 24 / 48 h in Settings) bound to the signed-in user, streamed through a permission check, with Range support for large files. |
@@ -105,7 +111,11 @@ Cookie auth plus the `wp_rest` nonce. Every route re-checks access to the specif
 
 - `POST /uploads` · `GET /uploads/<id>` · `PUT /uploads/<id>/chunks/<n>` · `POST /uploads/<id>/complete` · `DELETE /uploads/<id>`
 - `GET /projects/<id>/files` · `GET /files/<id>/versions` · `POST /files/<id>/download-link` · `DELETE /files/<id>` (staff)
-- `POST /me/preferences` (`theme`)
+- `POST /projects/<id>/stage` (`stage`; staff; 409 `blkrm_gate` with `data.missing` when the gate is closed)
+- `POST /projects/<id>/milestones` · `POST /milestones/<id>` (`name`, `due_date`, `status`) · `DELETE /milestones/<id>` (staff)
+- `POST /projects/<id>/phases` (`phases: {stage: {start, end}}`; staff)
+- `POST /projects/<id>/approvals` (`kind`: `scope`|`brief`; staff) · `POST /approvals/<id>` (`decision`: `approved`|`changes_requested`, `note`; client owner, or staff on behalf)
+- `POST /me/preferences` (`theme`, `projects_view`: `board`|`grid`)
 
 ## Development
 
@@ -114,7 +124,8 @@ composer install
 vendor/bin/phpunit
 ```
 
-`vendor/bin/phpunit` runs the unit tests: crypto, storage, ranges, tokens and file types.
+`vendor/bin/phpunit` runs the unit tests: crypto, storage, ranges, tokens, file types, R2 signing,
+the Scope + Brief gate, progress and the Timeline layout.
 `tests/smoke/` holds the end-to-end test against a real WordPress site; see its README.
 
 Code layout: `src/` (namespaced `BLKRM\Portal\`, PSR-4, no Composer needed at
