@@ -195,7 +195,7 @@ $rs_count = count( $ctx['resources'] );
 
 <section class="shelf" aria-labelledby="shelf-free" data-blkrm-shelf>
 	<div class="shelf__head">
-		<h2 id="shelf-free" class="title"><?php esc_html_e( 'Free for every client', 'blkrm-portal' ); ?><span class="dot">.</span></h2>
+		<h2 id="shelf-free" class="title"><?php esc_html_e( 'For Clients', 'blkrm-portal' ); ?><span class="dot">.</span></h2>
 		<span class="muted small"><?php esc_html_e( 'Value-add trainings + tools from BLKRM', 'blkrm-portal' ); ?></span>
 	</div>
 	<div class="shelf__grid">

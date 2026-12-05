@@ -38,7 +38,7 @@ Forked from WP Agency Hub by Seth Shoultes (GPL-2.0-or-later).
 * Requests: clients start a project with a 3-step form (the project, goals + deliverables, timing, budget + direction). It saves as a draft as they go and takes file attachments.
 * Request queue for staff: the full brief and files; accept (edit the name, types, due date and scope first if needed), request changes (message required) or decline (reason required). Every message is emailed to the requester and kept in the request's history.
 * Accepting creates the project in Discovery, moves the attached files into it and turns key dates into milestones. Clients see the status of each request and can update one when changes are asked for.
-* Resources: a library of trainings, workshops, worksheets, templates and guides, as a file, a video (upload or YouTube / Vimeo) or a link. "Picked for you" (one client) and "Free for every client", kind filters and a NEW badge. Staff add, edit, publish and see how often each was opened.
+* Resources: a library of trainings, workshops, worksheets, templates and guides, as a file, a video (upload or YouTube / Vimeo) or a link. "Picked for you" (one client) and "For Clients" (everyone), kind filters and a NEW badge. Staff add, edit, publish and see how often each was opened.
 * Database update 8 (requests, request history, resources; files can belong to a request or a resource). Runs automatically.
 
 = 0.4.0 =
