@@ -59,3 +59,5 @@ add_filter( 'blkrm_portal_forgot_limit', function () { return 1000; } );
 ```
 
 Then run with `BLKRM_MAIL_LOG=/path/to/mail.log`. Without it, those checks are skipped.
+
+The Team screen is for site admins only. To run its admin checks, also set `BLKRM_ADMIN_USER` and `BLKRM_ADMIN_PASS` for a test administrator; without them, only the "staff are refused" checks run.

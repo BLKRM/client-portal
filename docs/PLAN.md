@@ -244,8 +244,8 @@ REST route and portal page.
 | **1. R2 + Projects** ✅ built (0.2.0 + 0.3.0) | **First: R2 storage adapter + local → R2 migration.** Then Board/Grid toggle, 6-stage pipeline, project detail, milestones, Timeline. The Scope + Brief approval gate came forward from Phase 4 (the board needs it) | Day-to-day project tracking |
 | **2. Home + To-dos** ✅ built (0.4.0) | Dashboard, calendar + date box, to-dos with visibility toggle, activity feed | At-a-glance view for both sides |
 | **3. Requests + Resources** ✅ built (0.5.0) | 3-step intake form (multi-type), request queue with accept-with-edits / request changes / decline, accept → project; Resources library | Clients start projects themselves and get value between projects |
-| **3a. Staff tools** (0.6.0, built) | Create + edit projects inside the portal (shared save code with WP-admin, which stays as a fallback); Team screen in WP-admin to invite BLKRM team members (access-by-client permissions deferred); "Choose your view: Client / BLKRM" read-only preview for staff | Staff run projects without leaving the portal |
-| **3b. PDF exports** (0.6.1) | Download Scope + Brief, Timeline or both as a branded PDF in the proposal style: project details, Gantt timeline, milestones + to-dos table. Needs a sample proposal and licensed brand font files | Clients share project docs with their stakeholders |
+| **3a. Staff tools** (0.6.0, built) | Create + edit projects inside the portal (shared save code with WP-admin, which stays as a fallback); Team screen in WP-admin to invite BLKRM team members (site admins only; more roles later); "Choose your view: Client / BLKRM" read-only preview for staff | Staff run projects without leaving the portal |
+| **3b. PDF exports** (0.6.1) | Download Scope + Brief, Timeline or both as a branded PDF in the proposal style: project details, Gantt timeline, milestones + to-dos table. Sample proposals received; Proxima Nova OTFs come from the design system | Clients share project docs with their stakeholders |
 | **4. Files + Feedback** | Folders, Brand Library, versions, previews, pinned comments, revision rounds, proof approvals (same history as the Scope + Brief gate, built in Phase 1) | Full asset + revision workflow |
 | **5. Hardening + Polish** | 2FA, audit viewer, notifications, Elementor widget | Production-ready |
 
@@ -289,3 +289,4 @@ Plugin: [`blkrm-portal/`](../blkrm-portal/) (see its README for install + settin
 - [x] Client login URL: `/portal/login/{client-slug}` (keeps `/portal/projects` etc. free for app routes).
 - [ ] Add the portal domain to the Adobe Fonts kit (`agr6dga`) so Proxima Nova loads.
 - [ ] Put `BLKRM_PORTAL_ENCRYPTION_KEY` in wp-config.php on production before the first upload.
+- [ ] Later: staff roles with their own permissions. A **Project Manager** role can manage team accounts (today only site admins can), plus access by client.

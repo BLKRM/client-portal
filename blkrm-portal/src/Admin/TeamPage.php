@@ -1,7 +1,8 @@
 <?php
 /**
  * WP-admin → BLKRM Portal → Team: the BLKRM staff who can see every
- * client. Invite, resend, remove. (Per-client permissions come later.)
+ * client. Invite, resend, remove. Site admins only (CAP_SETTINGS) until
+ * roles with their own permissions arrive (e.g. Project Manager).
  *
  * @package BLKRM\Portal
  */
@@ -77,7 +78,7 @@ final class TeamPage {
 	 * Render.
 	 */
 	public static function render() {
-		if ( ! current_user_can( Roles::CAP_MANAGE ) ) {
+		if ( ! current_user_can( Roles::CAP_SETTINGS ) ) {
 			return;
 		}
 		$people = self::members();
@@ -88,7 +89,7 @@ final class TeamPage {
 		AdminMenu::top();
 		?>
 		<h1><?php esc_html_e( 'Team', 'blkrm-portal' ); ?></h1>
-		<p class="description"><?php esc_html_e( 'The BLKRM team sees every client’s projects, files, requests and approvals, can create and edit projects, and can switch to Client view. Per-client access comes in a later version.', 'blkrm-portal' ); ?></p>
+		<p class="description"><?php esc_html_e( 'The BLKRM team sees every client’s projects, files, requests and approvals, can create and edit projects, and can switch to Client view. Only site admins can manage the team. Roles with their own permissions come in a later version.', 'blkrm-portal' ); ?></p>
 
 		<table class="widefat striped blkrm-team">
 			<thead><tr><th><?php esc_html_e( 'Name', 'blkrm-portal' ); ?></th><th><?php esc_html_e( 'Email', 'blkrm-portal' ); ?></th><th><?php esc_html_e( 'Access', 'blkrm-portal' ); ?></th><th><?php esc_html_e( 'Leads', 'blkrm-portal' ); ?></th><th></th></tr></thead>
@@ -157,7 +158,7 @@ final class TeamPage {
 	 * @param string $nonce Nonce action.
 	 */
 	private static function guard( $nonce ) {
-		if ( ! current_user_can( Roles::CAP_MANAGE ) ) {
+		if ( ! current_user_can( Roles::CAP_SETTINGS ) ) {
 			wp_die( esc_html__( 'Not allowed.', 'blkrm-portal' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( $nonce );
