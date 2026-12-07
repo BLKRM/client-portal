@@ -443,6 +443,124 @@ foreach ( array( $r_all, $r_nl, $r_hide ) as $x ) {
 }
 check( 200 === $d['code'], 'staff delete resources' );
 
+// Needs BLKRM_MAIL_LOG: a file the site writes each outgoing email to as a
+// JSON line (see tests/smoke/README.md). Skipped without it.
+$mail_log = getenv( 'BLKRM_MAIL_LOG' );
+function last_mail( $log, $to ) {
+	clearstatcache();
+	if ( ! is_file( $log ) ) {
+		return null;
+	}
+	$found = null;
+	foreach ( file( $log ) as $line ) {
+		$m = json_decode( $line, true );
+		if ( $m && ( $m['to'] === $to || ( is_array( $m['to'] ) && in_array( $to, $m['to'], true ) ) ) ) {
+			$found = $m;
+		}
+	}
+	return $found;
+}
+function mail_link( $mail, $path ) {
+	if ( ! $mail || ! preg_match( '#href="([^"]*/portal/' . $path . '/[^"]*)"#', $mail['message'], $m ) ) {
+		return '';
+	}
+	return html_entity_decode( $m[1] );
+}
+function reset_with( $base, $jar, $link, $p1, $p2 ) {
+	$page = http( $jar, 'GET', $link );
+	preg_match( '/name="_blkrm_reset" value="([^"]+)"/', $page['body'], $n );
+	$q = array();
+	parse_str( (string) parse_url( $link, PHP_URL_QUERY ), $q );
+	return array( $page, http( $jar, 'POST', "$base/portal/reset/", http_build_query( array_merge( $q, array( '_blkrm_reset' => $n[1] ?? '', 'pass1' => $p1, 'pass2' => $p2 ) ) ) ) );
+}
+function forgot( $base, $jar, $email ) {
+	$page = http( $jar, 'GET', "$base/portal/forgot/" );
+	preg_match( '/name="_blkrm_forgot" value="([^"]+)"/', $page['body'], $n );
+	return http( $jar, 'POST', "$base/portal/forgot/", http_build_query( array( 'email' => $email, '_blkrm_forgot' => $n[1] ?? '' ) ) );
+}
+
+echo "== Forgot password + invites\n";
+$lp = http( $tmp . '/anon.cookies', 'GET', "$base/portal/login/" );
+check( false !== strpos( $lp['body'], '/portal/forgot/' ) && false === strpos( $lp['body'], 'wp-login.php' ), 'sign-in links to the portal’s own forgot page' );
+check( false !== strpos( $lp['body'], 'mailto:help@blkrm.com?subject=Client%20Portal%20Access' ), 'Contact your BLKRM Lead opens an email to help@blkrm.com' );
+$fp = http( $tmp . '/anon.cookies', 'GET', "$base/portal/forgot/" );
+check( 200 === $fp['code'] && false !== strpos( $fp['body'], 'Please enter your email, and we’ll send you a link to reset your password.' ) && false !== strpos( $fp['body'], 'Reset Password' ) && false !== strpos( $fp['body'], 'Return to login' ), 'forgot page has the copy, field, button and return link' );
+if ( ! $mail_log ) {
+	echo "  SKIP  email checks (set BLKRM_MAIL_LOG)\n";
+} else {
+	$anon  = $tmp . '/anon2.cookies';
+	$nobody = forgot( $base, $anon, 'nobody-' . getmypid() . '@example.com' );
+	$known  = forgot( $base, $anon, 'jordan' );
+	check( false !== strpos( $nobody['body'], 'Check your email' ) && false !== strpos( $known['body'], 'Check your email' ), 'same answer whether or not the account exists' );
+	$jmail = null;
+	foreach ( file( $mail_log ) as $line ) {
+		$m = json_decode( $line, true );
+		if ( $m && false !== strpos( $m['message'], 'login=jordan' ) ) {
+			$jmail = $m;
+		}
+	}
+	$link = mail_link( $jmail, 'reset' );
+	check( '' !== $link && false !== strpos( $jmail['subject'], 'Reset your BLKRM portal password' ), 'reset email sent with a portal link' );
+	list( $page, $r ) = reset_with( $base, $anon, $link, 'new-pass-123', 'different-123' );
+	check( 200 === $page['code'] && false !== strpos( $page['body'], 'New password' ) && false !== strpos( $r['body'], 'don’t match' ), 'mismatched passwords are refused' );
+	list( $page, $r ) = reset_with( $base, $anon, $link, 'short', 'short' );
+	check( false !== strpos( $r['body'], 'at least 8' ), 'short passwords are refused' );
+	list( $page, $r ) = reset_with( $base, $anon, $link, 'new-pass-123', 'new-pass-123' );
+	check( 302 === $r['code'] && false !== strpos( $r['headers'], 'reset=done' ), 'new password saved, back to sign in' );
+	list( $j2, $r ) = login( $base, 'jordan', 'new-pass-123', 'jordan-new' );
+	check( 302 === $r['code'], 'signs in with the new password' );
+	$again = http( $anon, 'GET', $link );
+	check( false !== strpos( $again['body'], 'Link expired' ), 'a used link no longer works' );
+	$bad = http( $anon, 'GET', "$base/portal/reset/?key=nope&login=jordan" );
+	check( false !== strpos( $bad['body'], 'Link expired' ), 'a made-up key is refused' );
+	// Put Jordan's password back so the suite repeats.
+	forgot( $base, $anon, 'jordan' );
+	$jmail = null;
+	foreach ( file( $mail_log ) as $line ) {
+		$m = json_decode( $line, true );
+		if ( $m && false !== strpos( $m['message'], 'login=jordan' ) ) {
+			$jmail = $m;
+		}
+	}
+	reset_with( $base, $anon, mail_link( $jmail, 'reset' ), 'pass-jordan', 'pass-jordan' );
+
+	// Staff invite a new person to a client (wp-admin form).
+	$list = http( $alex, 'GET', "$base/wp-admin/admin.php?page=blkrm-portal" );
+	check( false !== strpos( $list['body'], 'Go to Portal' ), 'admin screens have Go to Portal' );
+	preg_match_all( '~page=blkrm-portal(?:&|&amp;|&#038;)org=(\d+)~', $list['body'], $orgs );
+	$invited = false;
+	foreach ( array_unique( $orgs[1] ) as $oid ) {
+		$op = http( $alex, 'GET', "$base/wp-admin/admin.php?page=blkrm-portal&org=$oid" );
+		if ( ! preg_match( '#name="action" value="blkrm_add_member">.*?name="_wpnonce" value="([^"]+)"#s', $op['body'], $n ) ) {
+			continue;
+		}
+		$email = 'invite-' . getmypid() . '@example.com';
+		$r     = http( $alex, 'POST', "$base/wp-admin/admin-post.php", http_build_query( array( 'action' => 'blkrm_add_member', 'org_id' => $oid, 'email' => $email, 'display_name' => 'Ivy Invite', 'org_role' => 'member', '_wpnonce' => $n[1] ) ) );
+		$after = http( $alex, 'GET', "$base/wp-admin/admin.php?page=blkrm-portal&org=$oid&added=1" );
+		check( false !== strpos( $after['body'], 'Ivy Invite successfully invited' ) && false !== strpos( $after['body'], 'Invite sent' ), 'staff see “successfully invited” and an Invite sent tag' );
+		$im   = last_mail( $mail_log, $email );
+		$link = mail_link( $im, 'reset' );
+		check( '' !== $link && false !== strpos( $link, 'invite=1' ) && false !== strpos( $im['message'], 'Create your password' ), 'invite email with a Create your password link' );
+		$anon3 = $tmp . '/ivy.cookies';
+		list( $page, $r ) = reset_with( $base, $anon3, $link, 'ivy-pass-123', 'ivy-pass-123' );
+		check( false !== strpos( $page['body'], 'Create your password' ) && 302 === $r['code'], 'invitee creates their password' );
+		list( $ivy, $r ) = login( $base, $email, 'ivy-pass-123', 'ivy-login' );
+		check( 302 === $r['code'], 'invitee signs in' );
+		$after = http( $alex, 'GET', "$base/wp-admin/admin.php?page=blkrm-portal&org=$oid" );
+		check( false === strpos( $after['body'], 'Invite sent' ) || false === strpos( $after['body'], 'Ivy Invite <span class="blkrm-tag">' ), 'Invite sent tag clears once they set a password' );
+		// Clean up: remove access again.
+		preg_match_all( '#<tr[^>]*>\s*<td>Ivy Invite.*?name="user_id" value="(\d+)".*?blkrm_remove_member.*?name="_wpnonce" value="([^"]+)"#s', $after['body'], $rm );
+		if ( ! empty( $rm[1] ) ) {
+			http( $alex, 'POST', "$base/wp-admin/admin-post.php", http_build_query( array( 'action' => 'blkrm_remove_member', 'org_id' => $oid, 'user_id' => $rm[1][0], '_wpnonce' => $rm[2][0] ) ) );
+		}
+		$invited = true;
+		break;
+	}
+	check( $invited, 'found a client with a free seat to invite into' );
+}
+$pp = http( $alex, 'GET', "$base/portal/project/$p_mine/" );
+check( false !== strpos( $pp['body'], 'target="_blank" rel="noopener"' ) && false !== strpos( $pp['body'], 'panel__head--ink' ), 'portal → WP-admin links open a new tab; Scope + Brief header is black' );
+
 echo "== Sign out\n";
 $home = http( $maya, 'GET', "$base/portal/" );
 preg_match( '#href="([^"]*/portal/logout/[^"]*)"#', $home['body'], $m );

@@ -97,7 +97,7 @@ $decide = static function ( $a ) use ( $is_staff ) {
 			</ul>
 		<?php endif; ?>
 		<?php if ( $is_staff ) : ?>
-			<a class="btn btn--ghost" href="<?php echo esc_url( $admin_url ); ?>"><?php esc_html_e( 'Edit project', 'blkrm-portal' ); ?></a>
+			<a class="btn btn--ghost" href="<?php echo esc_url( $admin_url ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Edit project', 'blkrm-portal' ); ?> <span class="sr-only"><?php esc_html_e( '(opens in a new tab)', 'blkrm-portal' ); ?></span><span aria-hidden="true">&#8599;</span></a>
 		<?php endif; ?>
 	</div>
 </div>
@@ -157,10 +157,10 @@ $decide = static function ( $a ) use ( $is_staff ) {
 			<?php endif; ?>
 		</div>
 
-		<div class="panel">
-			<div class="panel__head">
+		<div class="panel panel--approvals">
+			<div class="panel__head panel__head--ink">
 				<h2 class="title"><?php esc_html_e( 'Scope + Brief approvals', 'blkrm-portal' ); ?><span class="dot">.</span></h2>
-				<span class="muted small"><?php esc_html_e( 'Both are approved before design starts.', 'blkrm-portal' ); ?></span>
+				<span class="small"><?php esc_html_e( 'Both are approved before design starts.', 'blkrm-portal' ); ?></span>
 			</div>
 			<ul class="approvals">
 				<?php foreach ( $kinds as $kind => $kind_label ) : ?>
@@ -171,7 +171,7 @@ $decide = static function ( $a ) use ( $is_staff ) {
 					?>
 					<li class="approval" id="approve-<?php echo esc_attr( $kind ); ?>">
 						<div class="row-between">
-							<h3 class="approval__title"><?php echo esc_html( $kind_label ); ?></h3>
+							<h3 class="approval__title"><?php echo Pages::icon( 'twinkle', 18 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php echo esc_html( $kind_label ); ?></h3>
 							<span class="status status--<?php echo esc_attr( $state ); ?>"><?php echo esc_html( $statuses[ $state ] ); ?></span>
 						</div>
 						<?php if ( '' !== trim( wp_strip_all_tags( $a && Approvals::IN_REVIEW === $state ? (string) $a->snapshot : $text ) ) ) : ?>

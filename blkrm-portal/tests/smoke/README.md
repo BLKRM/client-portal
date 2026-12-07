@@ -42,3 +42,20 @@ and `BLKRM_PORTAL_R2_ENDPOINT` pointing at it. Then:
 1. *Settings + Storage → Test R2 connection* (all five steps pass).
 2. *Move files to R2*: every version moved, then re-downloaded byte-identical.
 3. Switch new uploads to R2 and run `e2e.php` again: all checks pass.
+
+## Email checks (0.5.1)
+
+The forgot-password and invite checks read each outgoing email from a log
+file. On the local test site, a must-use plugin records mail instead of
+sending it (one JSON line per email: `to`, `subject`, `message`) and raises
+the reset-request limit, which is 5 per 15 minutes per IP:
+
+```php
+add_filter( 'pre_wp_mail', function ( $r, $atts ) {
+	file_put_contents( '/path/to/mail.log', json_encode( $atts ) . "\n", FILE_APPEND );
+	return true;
+}, 10, 2 );
+add_filter( 'blkrm_portal_forgot_limit', function () { return 1000; } );
+```
+
+Then run with `BLKRM_MAIL_LOG=/path/to/mail.log`. Without it, those checks are skipped.

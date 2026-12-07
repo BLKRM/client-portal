@@ -4,3 +4,15 @@
 .blkrm-check--ok { color: #3E8A5B; }
 .blkrm-check--warn { color: #6C4500; background: #FDF7DF; }
 .blkrm-check--fail { color: #C2412D; }
+
+/* 0.5.1: way back to the portal + clear success banners. */
+.blkrm-portal-bar { display: flex; justify-content: flex-end; margin: 12px 0; }
+.blkrm-portal-bar--bottom { justify-content: flex-start; margin-top: 32px; padding-top: 16px; border-top: 1px solid #DCDCDE; }
+.blkrm-admin .button.blkrm-go-portal { background: #0F0F10; border-color: #0F0F10; color: #FFFFFF; border-radius: 999px; padding: 2px 18px; font-weight: 600; }
+.blkrm-admin .button.blkrm-go-portal:hover, .blkrm-admin .button.blkrm-go-portal:focus { background: #2A2A2E; border-color: #2A2A2E; color: #FDC651; }
+.blkrm-admin .blkrm-banner { margin: 12px 0 20px; padding: 6px 14px; border-left-width: 6px; font-size: 14px; }
+.blkrm-admin .blkrm-banner p { font-size: 14px; font-weight: 600; }
+.blkrm-admin .blkrm-banner--success { background: #EEF7F1; }
+.blkrm-admin .blkrm-row-new td { background: #FDF7DF !important; }
+.blkrm-tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border: 1px solid #C3C4C7; border-radius: 999px; font-size: 11px; color: #50575E; }
+.blkrm-row-acts { display: flex; gap: 14px; justify-content: flex-end; }

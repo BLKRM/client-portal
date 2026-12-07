@@ -10,6 +10,7 @@
 namespace BLKRM\Portal\Admin;
 
 use BLKRM\Portal\Auth\Roles;
+use BLKRM\Portal\Portal\Router;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -76,7 +77,37 @@ final class AdminMenu {
 	}
 
 	/**
-	 * Print a pending notice.
+	 * Top of every BLKRM admin screen: a way back to the portal + any notice.
+	 */
+	public static function top() {
+		self::portal_bar( 'top' );
+		self::notice();
+	}
+
+	/**
+	 * Bottom of every BLKRM admin screen.
+	 */
+	public static function bottom() {
+		self::portal_bar( 'bottom' );
+	}
+
+	/**
+	 * "Go to Portal" bar.
+	 *
+	 * @param string $where top|bottom.
+	 */
+	private static function portal_bar( $where ) {
+		printf(
+			'<div class="blkrm-portal-bar blkrm-portal-bar--%1$s"><a class="button button-primary blkrm-go-portal" href="%2$s">%3$s <span aria-hidden="true">&rarr;</span></a></div>',
+			esc_attr( $where ),
+			esc_url( Router::url() ),
+			esc_html__( 'Go to Portal', 'blkrm-portal' )
+		);
+	}
+
+	/**
+	 * Print a pending notice as a clear banner (kept in place: the
+	 * "inline" class stops WordPress moving it around the page).
 	 */
 	public static function notice() {
 		$key    = 'blkrm_admin_notice_' . get_current_user_id();
@@ -85,10 +116,12 @@ final class AdminMenu {
 			return;
 		}
 		delete_transient( $key );
+		$type = in_array( $notice['type'], array( 'error', 'warning' ), true ) ? $notice['type'] : 'success';
 		printf(
-			'<div class="notice notice-%1$s is-dismissible"><p>%2$s</p></div>',
-			'error' === $notice['type'] ? 'error' : 'success',
-			esc_html( $notice['text'] )
+			'<div class="notice notice-%1$s inline blkrm-banner blkrm-banner--%1$s" role="%3$s" tabindex="-1"><p>%2$s</p></div>',
+			esc_attr( $type ),
+			esc_html( $notice['text'] ),
+			'success' === $type ? 'status' : 'alert'
 		);
 	}
 }

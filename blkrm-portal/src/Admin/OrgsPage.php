@@ -9,6 +9,7 @@
 namespace BLKRM\Portal\Admin;
 
 use BLKRM\Portal\Audit\AuditLog;
+use BLKRM\Portal\Auth\Passwords;
 use BLKRM\Portal\Auth\Roles;
 use BLKRM\Portal\Data\Orgs;
 use BLKRM\Portal\Portal\Router;
@@ -29,6 +30,7 @@ final class OrgsPage {
 		add_action( 'admin_post_blkrm_save_org', array( __CLASS__, 'save_org' ) );
 		add_action( 'admin_post_blkrm_add_member', array( __CLASS__, 'add_member' ) );
 		add_action( 'admin_post_blkrm_remove_member', array( __CLASS__, 'remove_member' ) );
+		add_action( 'admin_post_blkrm_resend_invite', array( __CLASS__, 'resend_invite' ) );
 	}
 
 	/**
@@ -41,12 +43,13 @@ final class OrgsPage {
 		$org_id = isset( $_GET['org'] ) ? absint( $_GET['org'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$org    = $org_id ? Orgs::get( $org_id ) : null;
 		echo '<div class="wrap blkrm-admin">';
-		AdminMenu::notice();
+		AdminMenu::top();
 		if ( $org ) {
 			self::render_org( $org );
 		} else {
 			self::render_list();
 		}
+		AdminMenu::bottom();
 		echo '</div>';
 	}
 
@@ -167,12 +170,21 @@ final class OrgsPage {
 			<?php if ( ! $members ) : ?>
 				<tr><td colspan="4"><?php esc_html_e( 'Nobody yet.', 'blkrm-portal' ); ?></td></tr>
 			<?php endif; ?>
+			<?php $added = isset( $_GET['added'] ) ? absint( $_GET['added'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended ?>
 			<?php foreach ( $members as $m ) : ?>
-				<tr>
-					<td><?php echo esc_html( $m->display_name ); ?></td>
+				<?php $pending = Passwords::invite_pending( (int) $m->user_id ); ?>
+				<tr<?php echo (int) $m->user_id === $added ? ' class="blkrm-row-new" id="blkrm-added"' : ''; ?>>
+					<td><?php echo esc_html( $m->display_name ); ?><?php if ( $pending ) : ?> <span class="blkrm-tag"><?php esc_html_e( 'Invite sent', 'blkrm-portal' ); ?></span><?php endif; ?></td>
 					<td><?php echo esc_html( $m->user_email ); ?></td>
 					<td><?php echo esc_html( 'owner' === $m->org_role ? __( 'Owner', 'blkrm-portal' ) : __( 'Member', 'blkrm-portal' ) ); ?></td>
-					<td>
+					<td><div class="blkrm-row-acts">
+						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+							<input type="hidden" name="action" value="blkrm_resend_invite">
+							<input type="hidden" name="org_id" value="<?php echo (int) $org->id; ?>">
+							<input type="hidden" name="user_id" value="<?php echo (int) $m->user_id; ?>">
+							<?php wp_nonce_field( 'blkrm_resend_invite' ); ?>
+							<button type="submit" class="button-link"><?php echo $pending ? esc_html__( 'Resend invite', 'blkrm-portal' ) : esc_html__( 'Send password link', 'blkrm-portal' ); ?></button>
+						</form>
 						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" onsubmit="return confirm('<?php echo esc_js( __( 'Remove this person\'s portal access?', 'blkrm-portal' ) ); ?>');">
 							<input type="hidden" name="action" value="blkrm_remove_member">
 							<input type="hidden" name="org_id" value="<?php echo (int) $org->id; ?>">
@@ -180,6 +192,7 @@ final class OrgsPage {
 							<?php wp_nonce_field( 'blkrm_remove_member' ); ?>
 							<button type="submit" class="button-link button-link-delete"><?php esc_html_e( 'Remove access', 'blkrm-portal' ); ?></button>
 						</form>
+						</div>
 					</td>
 				</tr>
 			<?php endforeach; ?>
@@ -202,7 +215,7 @@ final class OrgsPage {
 					</td></tr>
 				</table>
 				<p class="description"><?php esc_html_e( 'If there\'s no account for this email yet, one is created and they get an email to set their password.', 'blkrm-portal' ); ?></p>
-				<?php submit_button( __( 'Add person', 'blkrm-portal' ), 'secondary' ); ?>
+				<?php submit_button( __( 'Add person + send invite', 'blkrm-portal' ), 'primary' ); ?>
 			</form>
 		<?php endif; ?>
 
@@ -290,15 +303,46 @@ final class OrgsPage {
 			}
 			AdminMenu::back( self::PAGE, $back, $result->get_error_message(), 'error' );
 		}
-		if ( $created ) {
-			wp_new_user_notification( $user->ID, null, 'user' );
+		$org  = Orgs::get( $org_id );
+		$sent = $created ? Passwords::send_invite( $user, $org ? $org->name : '' ) : Passwords::send_added( $user, $org ? $org->name : '' );
+		AuditLog::record( 'member_added', array( 'org_id' => $org_id, 'object_type' => 'user', 'object_id' => $user->ID, 'details' => array( 'role' => $role, 'invited' => $created, 'emailed' => $sent ) ) );
+		$who = $user->display_name ? $user->display_name : $user->user_email;
+		if ( ! $sent ) {
+			/* translators: %s: person */
+			$text = sprintf( __( '%s was added, but the email couldn’t be sent. Check your site’s email setup (Settings + Storage → Send a test email), then use Resend invite.', 'blkrm-portal' ), $who );
+			AdminMenu::back( self::PAGE, array_merge( $back, array( 'added' => $user->ID ) ), $text, 'warning' );
 		}
-		AuditLog::record( 'member_added', array( 'org_id' => $org_id, 'object_type' => 'user', 'object_id' => $user->ID, 'details' => array( 'role' => $role, 'invited' => $created ) ) );
-		AdminMenu::back(
-			self::PAGE,
-			$back,
-			$created ? __( 'Person added and invited by email to set a password.', 'blkrm-portal' ) : __( 'Person added.', 'blkrm-portal' )
-		);
+		$text = $created
+			/* translators: 1: person, 2: email */
+			? sprintf( __( '%1$s successfully invited. We emailed %2$s a link to create their password.', 'blkrm-portal' ), $who, $user->user_email )
+			/* translators: 1: person, 2: email */
+			: sprintf( __( '%1$s successfully added. They already had a login, so we emailed %2$s to let them know.', 'blkrm-portal' ), $who, $user->user_email );
+		AdminMenu::back( self::PAGE, array_merge( $back, array( 'added' => $user->ID ) ), $text );
+	}
+
+	/**
+	 * Resend an invite (a fresh 7-day link) to a member.
+	 */
+	public static function resend_invite() {
+		if ( ! current_user_can( Roles::CAP_MANAGE ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'blkrm-portal' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'blkrm_resend_invite' );
+		$org_id  = isset( $_POST['org_id'] ) ? absint( $_POST['org_id'] ) : 0;
+		$user_id = isset( $_POST['user_id'] ) ? absint( $_POST['user_id'] ) : 0;
+		$back    = array( 'org' => $org_id );
+		$org     = Orgs::get( $org_id );
+		$user    = get_userdata( $user_id );
+		if ( ! $org || ! $user || ! in_array( $user_id, array_map( 'intval', wp_list_pluck( Orgs::members( $org_id ), 'user_id' ) ), true ) ) {
+			AdminMenu::back( self::PAGE, $back, __( 'That person isn’t on this client.', 'blkrm-portal' ), 'error' );
+		}
+		$sent = Passwords::send_invite( $user, $org->name );
+		AuditLog::record( 'invite_resent', array( 'org_id' => $org_id, 'object_type' => 'user', 'object_id' => $user_id, 'details' => array( 'emailed' => $sent ) ) );
+		if ( ! $sent ) {
+			AdminMenu::back( self::PAGE, $back, __( 'The email couldn’t be sent. Check your site’s email setup (Settings + Storage → Send a test email).', 'blkrm-portal' ), 'error' );
+		}
+		/* translators: %s: email */
+		AdminMenu::back( self::PAGE, array_merge( $back, array( 'added' => $user_id ) ), sprintf( __( 'Invite sent again to %s. The new link works for 7 days.', 'blkrm-portal' ), $user->user_email ) );
 	}
 
 	/**

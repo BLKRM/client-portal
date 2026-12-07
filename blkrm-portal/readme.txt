@@ -4,7 +4,7 @@ Tags: client portal, project management, file sharing, approvals
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.5.0
+Stable tag: 0.5.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,6 +33,14 @@ Forked from WP Agency Hub by Seth Shoultes (GPL-2.0-or-later).
 4. Add clients, people and projects.
 
 == Changelog ==
+
+= 0.5.1 =
+* Forgot password now works inside the portal: enter your email, get a link, choose a new password. No more WordPress login page (which showed a 404 on some hosts).
+* "Contact your BLKRM Lead" link on the sign-in page (emails help@blkrm.com, subject "Client Portal Access").
+* Invites: new people get a branded email with a 7-day "Create your password" link; people who already had a login get a "you've been added" email. Resend invite / Send password link on every person. A clear "successfully invited" banner, the new person highlighted, and an "Invite sent" tag until they set a password.
+* Settings + Storage: "Send a test email" to check the site can send email.
+* Every BLKRM admin screen has "Go to Portal" at the top and bottom. Links from the portal to WP-admin open in a new tab.
+* Look: Scope + Brief approvals has a black header with a twinkle icon on Scope of work and Creative brief. Buttons are rounded to match BLKRM.com. Resources shelf renamed "For Clients".
 
 = 0.5.0 =
 * Requests: clients start a project with a 3-step form (the project, goals + deliverables, timing, budget + direction). It saves as a draft as they go and takes file attachments.

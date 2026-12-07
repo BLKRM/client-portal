@@ -7,6 +7,8 @@
  *   /portal/login/                Login (BLKRM-branded)
  *   /portal/login/<org-slug>/     Login co-branded with a client's logo
  *   /portal/logout/               Sign out (nonce-protected)
+ *   /portal/forgot/               Forgot password (emails a reset link)
+ *   /portal/reset/                Choose a new password (reset + invite links)
  *   /portal/projects/             Projects
  *   /portal/project/<id>/         Project detail + files
  *   /portal/files/                Files across projects
@@ -75,6 +77,7 @@ final class Router {
 		add_rewrite_rule( "^{$s}/login/?$", 'index.php?blkrm_route=login', 'top' );
 		add_rewrite_rule( "^{$s}/login/([a-z0-9-]+)/?$", 'index.php?blkrm_route=login&blkrm_arg=$matches[1]', 'top' );
 		add_rewrite_rule( "^{$s}/logout/?$", 'index.php?blkrm_route=logout', 'top' );
+		add_rewrite_rule( "^{$s}/(forgot|reset)/?$", 'index.php?blkrm_route=$matches[1]', 'top' );
 		add_rewrite_rule( "^{$s}/(" . implode( '|', self::SECTIONS ) . ')/?$', 'index.php?blkrm_route=$matches[1]', 'top' );
 		add_rewrite_rule( "^{$s}/project/([0-9]+)/?$", 'index.php?blkrm_route=project&blkrm_arg=$matches[1]', 'top' );
 		add_rewrite_rule( "^{$s}/resource/([0-9]+)/?$", 'index.php?blkrm_route=resource&blkrm_arg=$matches[1]', 'top' );
@@ -127,6 +130,14 @@ final class Router {
 
 			case 'login':
 				( new LoginPage() )->handle( $arg );
+				exit;
+
+			case 'forgot':
+				( new PasswordPage() )->forgot();
+				exit;
+
+			case 'reset':
+				( new PasswordPage() )->reset();
 				exit;
 
 			case 'logout':

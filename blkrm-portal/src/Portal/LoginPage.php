@@ -40,6 +40,10 @@ final class LoginPage {
 
 		$error    = '';
 		$username = '';
+		$notice   = '';
+		if ( isset( $_GET['reset'] ) && 'done' === $_GET['reset'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only.
+			$notice = __( 'Your password is saved. Sign in with it below.', 'blkrm-portal' );
+		}
 		if ( isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'] ) {
 			$username = isset( $_POST['log'] ) ? sanitize_user( wp_unslash( $_POST['log'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified below.
 			$error    = $this->process( $username );

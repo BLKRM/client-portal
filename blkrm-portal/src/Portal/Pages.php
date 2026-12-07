@@ -468,11 +468,20 @@ final class Pages {
 	}
 
 	/**
-	 * Inline SVG icon (stroke, currentColor).
+	 * mailto: link for portal access help.
+	 *
+	 * @return string
+	 */
+	public static function help_mailto() {
+		return 'mailto:help@blkrm.com?subject=' . rawurlencode( __( 'Client Portal Access', 'blkrm-portal' ) );
+	}
+
+	/**
+	 * Inline SVG icon.
 	 *
 	 * @param string $name Icon name.
 	 * @param int    $size Pixel size.
-	 * @return string Safe SVG markup.
+	 * @return string
 	 */
 	public static function icon( $name, $size = 18 ) {
 		$paths = array(
@@ -500,6 +509,7 @@ final class Pages {
 			'close'   => '<path d="M6 6l12 12M18 6 6 18"/>',
 			'eye'     => '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
 			'info'    => '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+			'twinkle' => '<path fill="currentColor" stroke="none" d="M12 1C12.6 7.6 16.4 11.4 23 12 16.4 12.6 12.6 16.4 12 23 11.4 16.4 7.6 12.6 1 12 7.6 11.4 11.4 7.6 12 1Z"/>',
 		);
 		$inner = isset( $paths[ $name ] ) ? $paths[ $name ] : '';
 		return sprintf(

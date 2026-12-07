@@ -42,12 +42,13 @@ final class ProjectsPage {
 		$new     = isset( $_GET['new'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$project = $id ? Projects::get( $id ) : null;
 		echo '<div class="wrap blkrm-admin">';
-		AdminMenu::notice();
+		AdminMenu::top();
 		if ( $project || $new ) {
 			self::form( $project );
 		} else {
 			self::table();
 		}
+		AdminMenu::bottom();
 		echo '</div>';
 	}
 

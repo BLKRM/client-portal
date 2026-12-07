@@ -4,7 +4,7 @@ A password-protected client hub for **Black Room Creative (BLKRM)**: project man
 asset management, feedback + revisions, and secure file exchange. It runs as a WordPress plugin
 on blkrm.com, and the whole experience is BLKRM-branded: clients work *inside BLKRM's tool*.
 
-_Last updated: 2026-12-05 · Status: Phases 0–2 done; Phase 3 built (plugin 0.5.0: Requests + Resources), awaiting staging review_
+_Last updated: 2026-12-07 · Status: Phases 0–2 done; Phase 3 built (0.5.0) + first feedback round (0.5.1: password reset, invites, admin ↔ portal links, look); next 0.6.0 staff tools, 0.6.1 PDF exports_
 
 ---
 
@@ -244,6 +244,8 @@ REST route and portal page.
 | **1. R2 + Projects** ✅ built (0.2.0 + 0.3.0) | **First: R2 storage adapter + local → R2 migration.** Then Board/Grid toggle, 6-stage pipeline, project detail, milestones, Timeline. The Scope + Brief approval gate came forward from Phase 4 (the board needs it) | Day-to-day project tracking |
 | **2. Home + To-dos** ✅ built (0.4.0) | Dashboard, calendar + date box, to-dos with visibility toggle, activity feed | At-a-glance view for both sides |
 | **3. Requests + Resources** ✅ built (0.5.0) | 3-step intake form (multi-type), request queue with accept-with-edits / request changes / decline, accept → project; Resources library | Clients start projects themselves and get value between projects |
+| **3a. Staff tools** (0.6.0, next) | Create + edit projects inside the portal (shared save code with WP-admin, which stays as a fallback); Team screen in WP-admin to invite BLKRM team members (access-by-client permissions deferred); "Choose your view: Client / BLKRM" read-only preview for staff | Staff run projects without leaving the portal |
+| **3b. PDF exports** (0.6.1) | Download Scope + Brief, Timeline or both as a branded PDF in the proposal style: project details, Gantt timeline, milestones + to-dos table. Needs a sample proposal and licensed brand font files | Clients share project docs with their stakeholders |
 | **4. Files + Feedback** | Folders, Brand Library, versions, previews, pinned comments, revision rounds, proof approvals (same history as the Scope + Brief gate, built in Phase 1) | Full asset + revision workflow |
 | **5. Hardening + Polish** | 2FA, audit viewer, notifications, Elementor widget | Production-ready |
 

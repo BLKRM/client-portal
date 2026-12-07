@@ -10,6 +10,7 @@ namespace BLKRM\Portal\Admin;
 
 use BLKRM\Portal\Audit\AuditLog;
 use BLKRM\Portal\Auth\Roles;
+use BLKRM\Portal\Portal\Mailer;
 use BLKRM\Portal\Portal\Router;
 use BLKRM\Portal\Storage\Backends;
 use BLKRM\Portal\Storage\Diagnostics;
@@ -30,6 +31,7 @@ final class SettingsPage {
 	 */
 	public static function hooks() {
 		add_action( 'admin_post_blkrm_save_settings', array( __CLASS__, 'save' ) );
+		add_action( 'admin_post_blkrm_test_email', array( __CLASS__, 'test_email' ) );
 		add_action( 'admin_post_blkrm_r2_test', array( __CLASS__, 'r2_test' ) );
 		add_action( 'admin_post_blkrm_r2_backend', array( __CLASS__, 'r2_backend' ) );
 		add_action( 'wp_ajax_blkrm_r2_move', array( __CLASS__, 'r2_move' ) );
@@ -46,7 +48,7 @@ final class SettingsPage {
 		$checks = Diagnostics::run( $probe );
 		?>
 		<div class="wrap blkrm-admin">
-			<?php AdminMenu::notice(); ?>
+			<?php AdminMenu::top(); ?>
 			<h1><?php esc_html_e( 'BLKRM Portal Settings', 'blkrm-portal' ); ?></h1>
 
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -95,6 +97,21 @@ final class SettingsPage {
 				<span class="description"><?php esc_html_e( 'Writes a temporary file into storage and checks whether the public can fetch it. Run this once on WordPress.com staging.', 'blkrm-portal' ); ?></span>
 			</p>
 
+			<h2><?php esc_html_e( 'Email', 'blkrm-portal' ); ?></h2>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="blkrm_test_email">
+				<?php wp_nonce_field( 'blkrm_test_email' ); ?>
+				<p>
+					<button type="submit" class="button"><?php esc_html_e( 'Send a test email', 'blkrm-portal' ); ?></button>
+					<span class="description">
+						<?php
+						/* translators: %s: email address */
+						echo esc_html( sprintf( __( 'Sends a branded test email to %s. Invites and password links use the same route, so if this doesn’t arrive, they won’t either.', 'blkrm-portal' ), wp_get_current_user()->user_email ) );
+						?>
+					</span>
+				</p>
+			</form>
+
 			<h2><?php esc_html_e( 'Recent activity', 'blkrm-portal' ); ?></h2>
 			<table class="widefat striped">
 				<thead><tr><th><?php esc_html_e( 'When (UTC)', 'blkrm-portal' ); ?></th><th><?php esc_html_e( 'Who', 'blkrm-portal' ); ?></th><th><?php esc_html_e( 'What', 'blkrm-portal' ); ?></th><th><?php esc_html_e( 'Details', 'blkrm-portal' ); ?></th><th><?php esc_html_e( 'IP', 'blkrm-portal' ); ?></th></tr></thead>
@@ -110,8 +127,39 @@ final class SettingsPage {
 				<?php endforeach; ?>
 				</tbody>
 			</table>
+			<?php AdminMenu::bottom(); ?>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Send a branded test email to the current user.
+	 */
+	public static function test_email() {
+		if ( ! current_user_can( Roles::CAP_SETTINGS ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'blkrm-portal' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'blkrm_test_email' );
+		$me   = wp_get_current_user();
+		$sent = Mailer::send(
+			$me->user_email,
+			__( 'BLKRM portal test email', 'blkrm-portal' ),
+			array(
+				'heading' => __( 'It works', 'blkrm-portal' ),
+				'lines'   => array( __( 'This is a test from the BLKRM client portal. If you’re reading it, invites and password emails can reach people too.', 'blkrm-portal' ) ),
+				'button'  => __( 'Go to portal', 'blkrm-portal' ),
+				'url'     => Router::url(),
+			)
+		);
+		AdminMenu::back(
+			self::PAGE,
+			array(),
+			$sent
+				/* translators: %s: email */
+				? sprintf( __( 'Test email handed off to %s. If it doesn’t arrive within a few minutes (check spam), this site can’t send email yet.', 'blkrm-portal' ), $me->user_email )
+				: __( 'WordPress couldn’t send the test email. This site can’t send email yet, so invites and password links won’t arrive.', 'blkrm-portal' ),
+			$sent ? 'success' : 'error'
+		);
 	}
 
 	/**

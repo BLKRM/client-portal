@@ -38,7 +38,7 @@ $org_name = $ctx['org'] ? $ctx['org']->name : '';
 				<span class="eyebrow eyebrow--dark"><?php esc_html_e( 'Got a new idea?', 'blkrm-portal' ); ?></span>
 				<a class="btn btn--outline-accent" href="<?php echo esc_url( Router::url( 'requests' ) ); ?>"><?php esc_html_e( 'Start a request', 'blkrm-portal' ); ?></a>
 			<?php else : ?>
-				<a class="side__admin" href="<?php echo esc_url( admin_url( 'admin.php?page=blkrm-portal' ) ); ?>"><?php esc_html_e( 'Manage clients + projects', 'blkrm-portal' ); ?></a>
+				<a class="side__admin" href="<?php echo esc_url( admin_url( 'admin.php?page=blkrm-portal' ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Manage clients + projects', 'blkrm-portal' ); ?> <span class="sr-only"><?php esc_html_e( '(opens in a new tab)', 'blkrm-portal' ); ?></span><span aria-hidden="true">&#8599;</span></a>
 			<?php endif; ?>
 			<a class="side__signout" href="<?php echo esc_url( $ctx['logout'] ); ?>"><?php esc_html_e( 'Sign out', 'blkrm-portal' ); ?></a>
 		</div>
