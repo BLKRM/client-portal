@@ -3,11 +3,14 @@
  * Per-user preferences (light/dark theme for now).
  *
  *   POST /blkrm/v1/me/preferences  {theme: light|dark|system, projects_view: board|grid}
+ *   POST /blkrm/v1/me/view         {org_id}  Staff: preview as a client (0 = BLKRM view)
  *
  * @package BLKRM\Portal
  */
 
 namespace BLKRM\Portal\Rest;
+
+use BLKRM\Portal\Auth\Preview;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -23,6 +26,21 @@ final class PreferenceEndpoints extends Controller {
 	 * {@inheritDoc}
 	 */
 	public function routes() {
+		register_rest_route(
+			self::NS,
+			'/me/view',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'view' ),
+				'permission_callback' => array( $this, 'real_staff' ),
+				'args'                => array(
+					'org_id' => array(
+						'type'     => 'integer',
+						'required' => true,
+					),
+				),
+			)
+		);
 		register_rest_route(
 			self::NS,
 			'/me/preferences',
@@ -42,6 +60,34 @@ final class PreferenceEndpoints extends Controller {
 				),
 			)
 		);
+	}
+
+	/**
+	 * Switch between BLKRM view and a client's view.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function view( $request ) {
+		$user_id = get_current_user_id();
+		$org_id  = (int) $request['org_id'];
+		if ( $org_id < 0 ) {
+			$org_id = Preview::default_org( $user_id );
+		}
+		$result = Preview::set( $user_id, $org_id );
+		if ( is_wp_error( $result ) ) {
+			return $this->respond( $result );
+		}
+		return $this->respond( array( 'org_id' => $org_id ) );
+	}
+
+	/**
+	 * Permission: really staff (also while previewing).
+	 *
+	 * @return bool
+	 */
+	public function real_staff() {
+		return Preview::is_real_staff( get_current_user_id() );
 	}
 
 	/**

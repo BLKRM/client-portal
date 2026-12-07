@@ -61,6 +61,23 @@
 		if (cfg.restUrl) { api('POST', 'me/preferences', { theme: next }).catch(function () {}); }
 	});
 
+	/* ---------- Choose your view (staff) ---------- */
+	function setView(orgId, el) {
+		if (el) { el.disabled = true; }
+		api('POST', 'me/view', { org_id: orgId })
+			.then(function () { window.location.reload(); })
+			.catch(function (err) { if (el) { el.disabled = false; } toast(err.message, true); });
+	}
+	document.addEventListener('click', function (e) {
+		var btn = e.target.closest('[data-blkrm-view]');
+		if (!btn || btn.getAttribute('aria-pressed') === 'true') { return; }
+		setView(parseInt(btn.getAttribute('data-blkrm-view'), 10), btn);
+	});
+	document.addEventListener('change', function (e) {
+		var sel = e.target.closest('[data-blkrm-view-client]');
+		if (sel) { setView(parseInt(sel.value, 10), sel); }
+	});
+
 	/* ---------- Downloads ---------- */
 	document.addEventListener('click', function (e) {
 		var btn = e.target.closest('[data-blkrm-download]');

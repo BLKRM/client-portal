@@ -74,6 +74,7 @@ final class Plugin {
 		( new UploadEndpoints() )->register();
 		( new FileEndpoints() )->register();
 		( new PreferenceEndpoints() )->register();
+		\BLKRM\Portal\Auth\Preview::register();
 		( new ProjectEndpoints() )->register();
 		( new TodoEndpoints() )->register();
 		( new RequestEndpoints() )->register();

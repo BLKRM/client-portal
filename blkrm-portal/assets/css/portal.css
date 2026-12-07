@@ -788,3 +788,18 @@ fieldset.field { margin: 0; padding: 0; border: 0; min-width: 0; }
 @media (prefers-reduced-motion: reduce) {
 	* { transition: none !important; }
 }
+
+/* ---------- Choose your view (0.6.0) ---------- */
+.viewpick { display: inline-flex; align-items: center; gap: 10px; }
+.viewpick__label { font-size: 10px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.seg--sm .seg__btn { height: 34px; padding: 0 14px; font-size: 11px; }
+.seg__btn[disabled] { opacity: .5; cursor: not-allowed; }
+.preview-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 32px; background: #0F0F10; color: #FFFFFF; border-bottom: 3px solid #FDC651; }
+.preview-bar svg { color: #FDC651; flex: none; }
+.preview-bar__text { margin: 0; flex: 1 1 260px; font-size: 14px; font-weight: 600; }
+.preview-bar__pick select { height: 34px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, .4); border-radius: 999px; background: transparent; color: #FFFFFF; font-size: 13px; font-weight: 600; }
+.preview-bar__pick option { color: #141416; }
+@media (max-width: 720px) {
+	.viewpick__label { display: none; }
+	.preview-bar { padding: 10px 16px; }
+}

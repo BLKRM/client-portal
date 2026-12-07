@@ -59,6 +59,15 @@ $org_name = $ctx['org'] ? $ctx['org']->name : '';
 				<?php endif; ?>
 			</div>
 			<div class="topbar__actions">
+				<?php if ( $ctx['real_staff'] ) : ?>
+					<div class="viewpick" role="group" aria-labelledby="viewpick-label">
+						<span class="viewpick__label" id="viewpick-label"><?php esc_html_e( 'Choose your view', 'blkrm-portal' ); ?></span>
+						<span class="seg seg--sm">
+							<button type="button" class="seg__btn" data-blkrm-view="<?php echo isset( $ctx['project'] ) ? (int) $ctx['project']->org_id : -1; ?>" aria-pressed="<?php echo $ctx['preview'] ? 'true' : 'false'; ?>"<?php echo $ctx['clients'] ? '' : ' disabled'; ?>><?php esc_html_e( 'Client', 'blkrm-portal' ); ?></button>
+							<button type="button" class="seg__btn" data-blkrm-view="0" aria-pressed="<?php echo $ctx['preview'] ? 'false' : 'true'; ?>"><?php esc_html_e( 'BLKRM', 'blkrm-portal' ); ?></button>
+						</span>
+					</div>
+				<?php endif; ?>
 				<button type="button" class="icon-btn" data-blkrm-theme-toggle aria-label="<?php esc_attr_e( 'Switch light / dark mode', 'blkrm-portal' ); ?>">
 					<span class="only-light"><?php echo Pages::icon( 'moon' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
 					<span class="only-dark"><?php echo Pages::icon( 'sun' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
@@ -66,6 +75,29 @@ $org_name = $ctx['org'] ? $ctx['org']->name : '';
 				<span class="avatar" role="img" aria-label="<?php echo esc_attr( $ctx['user']->display_name ); ?>"><?php echo esc_html( $ctx['initials'] ); ?></span>
 			</div>
 		</header>
+
+		<?php if ( $ctx['preview'] ) : ?>
+			<div class="preview-bar" role="status">
+				<?php echo Pages::icon( 'eye', 18 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+				<p class="preview-bar__text">
+					<?php
+					/* translators: %s: client name */
+					echo esc_html( sprintf( __( 'You’re seeing exactly what %s sees. Nothing you do here is saved.', 'blkrm-portal' ), $org_name ) );
+					?>
+				</p>
+				<?php if ( count( $ctx['clients'] ) > 1 ) : ?>
+					<label class="preview-bar__pick">
+						<span class="sr-only"><?php esc_html_e( 'Preview another client', 'blkrm-portal' ); ?></span>
+						<select data-blkrm-view-client>
+							<?php foreach ( $ctx['clients'] as $c ) : ?>
+								<option value="<?php echo (int) $c->id; ?>" <?php selected( (int) $ctx['org']->id, (int) $c->id ); ?>><?php echo esc_html( $c->name ); ?></option>
+							<?php endforeach; ?>
+						</select>
+					</label>
+				<?php endif; ?>
+				<button type="button" class="btn btn--sm btn--light" data-blkrm-view="0"><?php esc_html_e( 'Back to BLKRM view', 'blkrm-portal' ); ?></button>
+			</div>
+		<?php endif; ?>
 
 		<main id="main" class="content">
 			<?php include $page_template; ?>

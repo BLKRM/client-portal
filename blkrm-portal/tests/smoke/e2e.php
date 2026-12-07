@@ -561,6 +561,29 @@ if ( ! $mail_log ) {
 $pp = http( $alex, 'GET', "$base/portal/project/$p_mine/" );
 check( false !== strpos( $pp['body'], 'target="_blank" rel="noopener"' ) && false !== strpos( $pp['body'], 'panel__head--ink' ), 'portal → WP-admin links open a new tab; Scope + Brief header is black' );
 
+echo "== Choose your view (staff preview)\n";
+list( $vnonce, $vp ) = rest_nonce( $base, $alex, $p_mine );
+check( false !== strpos( $vp['body'], 'Choose your view' ) && false === strpos( $vp['body'], 'preview-bar' ), 'staff see the view picker, in BLKRM view' );
+$mv = http( $maya, 'GET', "$base/portal/project/$p_mine/" );
+check( false === strpos( $mv['body'], 'Choose your view' ), 'clients do not see the view picker' );
+$cm = api( $base, $maya, $nonce, 'POST', 'me/view', array( 'org_id' => 0 ) );
+check( 403 === $cm['code'], 'clients cannot switch view' );
+$sw = api( $base, $alex, $vnonce, 'POST', 'me/view', array( 'org_id' => -1 ) );
+check( 200 === $sw['code'], 'staff switch to Client view' );
+$pv = http( $alex, 'GET', "$base/portal/project/$p_mine/" );
+check( 200 === $pv['code'] && false !== strpos( $pv['body'], 'preview-bar' ) && false !== strpos( $pv['body'], 'Patient Welcome Kit' ), 'Client view shows the client\'s project with the preview bar' );
+check( false === strpos( $pv['body'], 'wp-admin/admin.php?page=blkrm-portal-projects' ), 'Client view hides staff-only links' );
+preg_match( '/"nonce":"([a-f0-9]+)"/', $pv['body'], $m );
+$pnonce = $m[1] ?? $vnonce;
+$w = api( $base, $alex, $pnonce, 'POST', 'requests', array( 'project_id' => $p_mine, 'title' => 'Should not save', 'body' => 'x' ) );
+check( 409 === $w['code'] && 'blkrm_preview' === ( $w['json']['code'] ?? '' ), 'writes are refused in Client view' );
+$ov = http( $alex, 'GET', "$base/portal/project/$p_other/" );
+check( 302 === $ov['code'] || 200 === $ov['code'], 'opening another client\'s project switches the preview' );
+$back = api( $base, $alex, $pnonce, 'POST', 'me/view', array( 'org_id' => 0 ) );
+check( 200 === $back['code'], 'staff switch back to BLKRM view' );
+$bv = http( $alex, 'GET', "$base/portal/project/$p_mine/" );
+check( false === strpos( $bv['body'], 'preview-bar' ), 'BLKRM view restored' );
+
 echo "== Sign out\n";
 $home = http( $maya, 'GET', "$base/portal/" );
 preg_match( '#href="([^"]*/portal/logout/[^"]*)"#', $home['body'], $m );

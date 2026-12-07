@@ -9,6 +9,7 @@ namespace BLKRM\Portal\Portal;
 
 use BLKRM\Portal\Audit\AuditLog;
 use BLKRM\Portal\Auth\Access;
+use BLKRM\Portal\Auth\Preview;
 use BLKRM\Portal\Data\Approvals;
 use BLKRM\Portal\Data\Calendar;
 use BLKRM\Portal\Data\Files;
@@ -42,9 +43,13 @@ final class Pages {
 		$org      = $is_staff ? null : Orgs::for_user( $user_id );
 		$scope    = $is_staff ? null : (int) $org->id;
 
-		$ctx = array(
-			'user'     => $user,
-			'is_staff' => $is_staff,
+		$real_staff = Preview::is_real_staff( $user_id );
+		$ctx        = array(
+			'user'       => $user,
+			'is_staff'   => $is_staff,
+			'real_staff' => $real_staff,
+			'preview'    => $real_staff && ! $is_staff,
+			'clients'    => $real_staff ? array_values( array_filter( Orgs::all(), static function ( $o ) { return 'active' === $o->status; } ) ) : array(),
 			'org'      => $org,
 			'route'    => $route,
 			'nav'      => self::nav(),
@@ -69,6 +74,12 @@ final class Pages {
 
 			case 'project':
 				$project = Projects::get( (int) $arg );
+				if ( $project && $ctx['preview'] && ! Access::can_view_project( $user_id, (int) $project->id ) ) {
+					// Previewing another client: follow the project to its client's view.
+					Preview::set( $user_id, (int) $project->org_id );
+					wp_safe_redirect( Router::url( 'project/' . (int) $project->id ) );
+					exit;
+				}
 				if ( ! $project || ! Access::can_view_project( $user_id, (int) $project->id ) ) {
 					$this->not_found( $ctx );
 					return;

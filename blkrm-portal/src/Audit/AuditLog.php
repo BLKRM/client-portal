@@ -25,6 +25,9 @@ final class AuditLog {
 	 */
 	public static function record( $action, array $context = array() ) {
 		global $wpdb;
+		if ( \BLKRM\Portal\Auth\Preview::active() ) {
+			return; // Staff previewing a client's view: don't log their looks as the client's.
+		}
 		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			Schema::table( 'audit_log' ),
 			array(

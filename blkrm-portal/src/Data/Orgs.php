@@ -70,6 +70,15 @@ final class Orgs {
 	 */
 	public static function for_user( $user_id ) {
 		$user_id = (int) $user_id;
+		$preview = \BLKRM\Portal\Auth\Preview::org( $user_id );
+		if ( $preview ) {
+			$org = self::get( $preview );
+			if ( $org ) {
+				$org           = clone $org;
+				$org->org_role = self::ROLE_MEMBER;
+			}
+			return $org;
+		}
 		if ( array_key_exists( $user_id, self::$by_user ) ) {
 			return self::$by_user[ $user_id ];
 		}

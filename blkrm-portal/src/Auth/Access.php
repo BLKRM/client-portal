@@ -25,7 +25,7 @@ final class Access {
 	 * @return bool
 	 */
 	public static function can_access_portal( $user_id ) {
-		if ( ! $user_id || ! user_can( $user_id, Roles::CAP_ACCESS ) ) {
+		if ( ! $user_id || ! ( user_can( $user_id, Roles::CAP_ACCESS ) || Preview::is_real_staff( $user_id ) ) ) {
 			return false;
 		}
 		if ( self::is_staff( $user_id ) ) {
@@ -43,6 +43,9 @@ final class Access {
 	 * @return bool
 	 */
 	public static function is_staff( $user_id ) {
+		if ( Preview::org( $user_id ) ) {
+			return false; // Staff previewing a client's view see what that client sees.
+		}
 		return $user_id && user_can( $user_id, Roles::CAP_MANAGE );
 	}
 
