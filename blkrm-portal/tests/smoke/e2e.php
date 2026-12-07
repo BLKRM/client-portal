@@ -561,6 +561,35 @@ if ( ! $mail_log ) {
 $pp = http( $alex, 'GET', "$base/portal/project/$p_mine/" );
 check( false !== strpos( $pp['body'], 'target="_blank" rel="noopener"' ) && false !== strpos( $pp['body'], 'panel__head--ink' ), 'portal → WP-admin links open a new tab; Scope + Brief header is black' );
 
+echo "== Projects in the portal (create + edit)\n";
+list( $fnonce, $fp ) = rest_nonce( $base, $alex, $p_mine );
+$np = http( $alex, 'GET', "$base/portal/project/new/" );
+check( 200 === $np['code'] && false !== strpos( $np['body'], 'data-blkrm-project-form' ), 'staff open the New project form' );
+$ep = http( $alex, 'GET', "$base/portal/project/$p_mine/edit/" );
+check( 200 === $ep['code'] && false !== strpos( $ep['body'], 'Patient Welcome Kit' ), 'staff open the Edit project form' );
+check( 404 === http( $maya, 'GET', "$base/portal/project/new/" )['code'] && 404 === http( $maya, 'GET', "$base/portal/project/$p_mine/edit/" )['code'], 'clients get 404 for the project forms' );
+check( false !== strpos( $fp['body'], "/portal/project/$p_mine/edit/" ), 'Edit project links to the portal form' );
+$cc = api( $base, $maya, $nonce, 'POST', 'projects', array( 'name' => 'Nope', 'org_id' => 1 ) );
+check( 403 === $cc['code'], 'clients cannot create projects' );
+$bad = api( $base, $alex, $fnonce, 'POST', 'projects', array( 'name' => 'E2E bad', 'org_id' => 999999 ) );
+check( 400 === $bad['code'], 'unknown client is refused' );
+$bd = api( $base, $alex, $fnonce, 'POST', 'projects', array( 'name' => 'E2E bad', 'org_id' => 1, 'start_date' => '2027-02-01', 'due_date' => '2027-01-01' ) );
+check( 400 === $bd['code'], 'due date before start is refused' );
+$nm = 'E2E Portal Project ' . getmypid();
+$cr = api( $base, $alex, $fnonce, 'POST', 'projects', array( 'name' => $nm, 'org_id' => 1, 'types' => array( 'print', 'digital' ), 'start_date' => '2027-01-04', 'due_date' => '2027-03-01', 'scope' => 'Three rounds.', 'description' => 'Warm and clear.' ) );
+$new_id = (int) ( $cr['json']['id'] ?? 0 );
+check( 200 === $cr['code'] && $new_id > 0 && false !== strpos( (string) ( $cr['json']['url'] ?? '' ), "/portal/project/$new_id/" ), 'staff create a project in the portal' );
+$seen = http( $maya, 'GET', "$base/portal/project/$new_id/" );
+check( 200 === $seen['code'] && false !== strpos( $seen['body'], $nm ), 'the client sees the new project' );
+check( 404 === http( $sam, 'GET', "$base/portal/project/$new_id/" )['code'], 'other clients do not' );
+$ed = api( $base, $alex, $fnonce, 'POST', "projects/$new_id", array( 'name' => $nm . ' v2', 'org_id' => 1, 'types' => array( 'print' ), 'due_date' => '2027-03-15' ) );
+$after = http( $alex, 'GET', "$base/portal/project/$new_id/" );
+check( 200 === $ed['code'] && false !== strpos( $after['body'], $nm . ' v2' ), 'staff edit it' );
+$gate = api( $base, $alex, $fnonce, 'POST', "projects/$new_id", array( 'name' => $nm . ' v2', 'org_id' => 1, 'stage' => 'design' ) );
+check( $gate['code'] >= 400, 'editing cannot skip the Scope + Brief approval gate' );
+$miss = api( $base, $alex, $fnonce, 'POST', 'projects/999999', array( 'name' => 'x', 'org_id' => 1 ) );
+check( 404 === $miss['code'], 'editing a missing project is a 404' );
+
 echo "== Choose your view (staff preview)\n";
 list( $vnonce, $vp ) = rest_nonce( $base, $alex, $p_mine );
 check( false !== strpos( $vp['body'], 'Choose your view' ) && false === strpos( $vp['body'], 'preview-bar' ), 'staff see the view picker, in BLKRM view' );
@@ -569,7 +598,9 @@ check( false === strpos( $mv['body'], 'Choose your view' ), 'clients do not see 
 $cm = api( $base, $maya, $nonce, 'POST', 'me/view', array( 'org_id' => 0 ) );
 check( 403 === $cm['code'], 'clients cannot switch view' );
 $sw = api( $base, $alex, $vnonce, 'POST', 'me/view', array( 'org_id' => -1 ) );
-check( 200 === $sw['code'], 'staff switch to Client view' );
+check( 200 === $sw['code'], 'staff switch to Client view (last client previewed)' );
+$sw1 = api( $base, $alex, $vnonce, 'POST', 'me/view', array( 'org_id' => 1 ) );
+check( 200 === $sw1['code'], 'staff pick a client to view as' );
 $pv = http( $alex, 'GET', "$base/portal/project/$p_mine/" );
 check( 200 === $pv['code'] && false !== strpos( $pv['body'], 'preview-bar' ) && false !== strpos( $pv['body'], 'Patient Welcome Kit' ), 'Client view shows the client\'s project with the preview bar' );
 check( false === strpos( $pv['body'], 'wp-admin/admin.php?page=blkrm-portal-projects' ), 'Client view hides staff-only links' );
@@ -579,6 +610,8 @@ $w = api( $base, $alex, $pnonce, 'POST', 'requests', array( 'project_id' => $p_m
 check( 409 === $w['code'] && 'blkrm_preview' === ( $w['json']['code'] ?? '' ), 'writes are refused in Client view' );
 $ov = http( $alex, 'GET', "$base/portal/project/$p_other/" );
 check( 302 === $ov['code'] || 200 === $ov['code'], 'opening another client\'s project switches the preview' );
+$pf = http( $alex, 'GET', "$base/portal/project/new/" );
+check( 302 === $pf['code'], 'Client view has no project editor (redirects)' );
 $back = api( $base, $alex, $pnonce, 'POST', 'me/view', array( 'org_id' => 0 ) );
 check( 200 === $back['code'], 'staff switch back to BLKRM view' );
 $bv = http( $alex, 'GET', "$base/portal/project/$p_mine/" );

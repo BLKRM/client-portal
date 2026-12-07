@@ -31,7 +31,6 @@ $approvals = $ctx['approvals'];
 $waiting   = array_filter( $approvals, static function ( $a ) { return $a && Approvals::IN_REVIEW === $a->status; } );
 $tl        = $ctx['timeline'];
 $open_todos = count( array_filter( $ctx['todos'], static function ( $t ) { return \BLKRM\Portal\Data\Todos::OPEN === $t->status; } ) );
-$admin_url = admin_url( 'admin.php?page=blkrm-portal-projects&project=' . $pid );
 
 $tabs = array(
 	'overview' => __( 'Overview', 'blkrm-portal' ),
@@ -97,7 +96,7 @@ $decide = static function ( $a ) use ( $is_staff ) {
 			</ul>
 		<?php endif; ?>
 		<?php if ( $is_staff ) : ?>
-			<a class="btn btn--ghost" href="<?php echo esc_url( $admin_url ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Edit project', 'blkrm-portal' ); ?> <span class="sr-only"><?php esc_html_e( '(opens in a new tab)', 'blkrm-portal' ); ?></span><span aria-hidden="true">&#8599;</span></a>
+			<a class="btn btn--ghost" href="<?php echo esc_url( Router::url( 'project/' . $pid . '/edit' ) ); ?>"><?php esc_html_e( 'Edit project', 'blkrm-portal' ); ?></a>
 		<?php endif; ?>
 	</div>
 </div>

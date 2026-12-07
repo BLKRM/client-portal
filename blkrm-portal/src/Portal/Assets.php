@@ -72,6 +72,9 @@ final class Assets {
 				'chunkSize' => UploadService::chunk_bytes(),
 				'maxBytes'  => UploadService::max_file_bytes(),
 				'i18n'      => array(
+					'needProjectName' => __( 'Give the project a name.', 'blkrm-portal' ),
+					'needClient'      => __( 'Choose a client.', 'blkrm-portal' ),
+					'dueBeforeStart'  => __( 'The due date is before the start date.', 'blkrm-portal' ),
 					'uploading' => __( 'Uploading', 'blkrm-portal' ),
 					'paused'    => __( 'Paused. Resume picks up where it left off.', 'blkrm-portal' ),
 					'done'      => __( 'Uploaded', 'blkrm-portal' ),

@@ -666,6 +666,8 @@ fieldset.field { margin: 0; padding: 0; border: 0; min-width: 0; }
 .req-steps__s.is-current button { font-weight: 800; }
 .req-steps__n { color: var(--accent-text); font-weight: 800; }
 .req-form { padding: 28px; display: flex; flex-direction: column; gap: 24px; }
+.proj-form { padding: 28px; display: flex; flex-direction: column; gap: 24px; }
+@media (max-width: 640px) { .req-form, .proj-form { padding: 20px 16px; } }
 .req-form__step { gap: 24px; }
 .req-form__foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 20px; border-top: 1px solid var(--line); }
 .req-form__foot .btn--accent { margin-left: auto; }

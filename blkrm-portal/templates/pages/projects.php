@@ -67,7 +67,7 @@ $logo = static function ( $p ) {
 			<button type="button" class="seg__btn" data-blkrm-view="grid" aria-pressed="<?php echo 'grid' === $view ? 'true' : 'false'; ?>"><?php echo Pages::icon( 'rows', 16 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php esc_html_e( 'Grid', 'blkrm-portal' ); ?></button>
 		</div>
 		<?php if ( $is_staff ) : ?>
-			<a class="btn btn--accent" href="<?php echo esc_url( admin_url( 'admin.php?page=blkrm-portal-projects&new=1' ) ); ?>" target="_blank" rel="noopener"><?php echo Pages::icon( 'add', 16 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php esc_html_e( 'New project', 'blkrm-portal' ); ?></a>
+			<a class="btn btn--accent" href="<?php echo esc_url( Router::url( 'project/new' ) ); ?>"><?php echo Pages::icon( 'add', 16 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php esc_html_e( 'New project', 'blkrm-portal' ); ?></a>
 		<?php else : ?>
 			<a class="btn btn--accent" href="<?php echo esc_url( Router::url( 'requests' ) ); ?>"><?php echo Pages::icon( 'add', 16 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php esc_html_e( 'Request a project', 'blkrm-portal' ); ?></a>
 		<?php endif; ?>

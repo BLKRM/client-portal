@@ -62,20 +62,20 @@
 	});
 
 	/* ---------- Choose your view (staff) ---------- */
-	function setView(orgId, el) {
+	function viewAs(orgId, el) {
 		if (el) { el.disabled = true; }
 		api('POST', 'me/view', { org_id: orgId })
 			.then(function () { window.location.reload(); })
 			.catch(function (err) { if (el) { el.disabled = false; } toast(err.message, true); });
 	}
 	document.addEventListener('click', function (e) {
-		var btn = e.target.closest('[data-blkrm-view]');
+		var btn = e.target.closest('[data-blkrm-viewas]');
 		if (!btn || btn.getAttribute('aria-pressed') === 'true') { return; }
-		setView(parseInt(btn.getAttribute('data-blkrm-view'), 10), btn);
+		viewAs(parseInt(btn.getAttribute('data-blkrm-viewas'), 10), btn);
 	});
 	document.addEventListener('change', function (e) {
-		var sel = e.target.closest('[data-blkrm-view-client]');
-		if (sel) { setView(parseInt(sel.value, 10), sel); }
+		var sel = e.target.closest('[data-blkrm-viewas-client]');
+		if (sel) { viewAs(parseInt(sel.value, 10), sel); }
 	});
 
 	/* ---------- Downloads ---------- */
@@ -1132,6 +1132,41 @@
 			org_id: Number(el.org_id.value),
 			published: el.published.checked
 		}).then(reload).catch(function (err) { busy(form, false); toast(err.message, true); });
+	});
+
+	/* ---------- New / edit project (staff) ---------- */
+	document.addEventListener('submit', function (e) {
+		var form = e.target.closest('[data-blkrm-project-form]');
+		if (!form) { return; }
+		e.preventDefault();
+		var el = form.elements;
+		var err = form.querySelector('[data-blkrm-form-error]');
+		var show = function (msg, field) {
+			err.textContent = msg;
+			err.hidden = false;
+			if (field) { field.focus(); }
+		};
+		err.hidden = true;
+		if (!el.name.value.trim()) { show(t.needProjectName || 'Give the project a name.', el.name); return; }
+		if (!el.org_id.value) { show(t.needClient || 'Choose a client.', el.org_id); return; }
+		if (el.start_date.value && el.due_date.value && el.due_date.value < el.start_date.value) { show(t.dueBeforeStart || 'The due date is before the start date.', el.due_date); return; }
+		var types = Array.prototype.filter.call(form.querySelectorAll('input[name="types"]'), function (c) { return c.checked; })
+			.map(function (c) { return c.value; });
+		var id = Number(form.getAttribute('data-id'));
+		busy(form, true);
+		api('POST', id ? 'projects/' + id : 'projects', {
+			name: el.name.value.trim(),
+			org_id: Number(el.org_id.value),
+			types: types,
+			stage: el.stage.value,
+			lead_user_id: Number(el.lead_user_id.value),
+			start_date: el.start_date.value,
+			due_date: el.due_date.value,
+			scope: el.scope.value,
+			description: el.description.value
+		}).then(function (res) {
+			window.location.href = res.url;
+		}).catch(function (e2) { busy(form, false); show(e2.message); });
 	});
 
 	document.addEventListener('DOMContentLoaded', function () {

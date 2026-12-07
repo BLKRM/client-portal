@@ -2,6 +2,8 @@
 /**
  * Projects board, milestones, phase dates and Scope + Brief approvals.
  *
+ *   POST   /blkrm/v1/projects                   {name, org_id, ...} staff (create)
+ *   POST   /blkrm/v1/projects/{id}              {name, org_id, ...} staff (edit)
  *   POST   /blkrm/v1/projects/{id}/stage        {stage}             staff (enforces the gate)
  *   POST   /blkrm/v1/projects/{id}/milestones   {name, due_date}    staff
  *   POST   /blkrm/v1/milestones/{id}            {name?, due_date?, status?}  staff
@@ -40,6 +42,37 @@ final class ProjectEndpoints extends Controller {
 			),
 		);
 
+		$fields = array(
+			'name'         => array( 'type' => 'string', 'required' => true ),
+			'org_id'       => array( 'type' => 'integer', 'required' => true ),
+			'stage'        => array( 'type' => 'string', 'default' => 'discovery', 'enum' => array_keys( Projects::stages() ) ),
+			'types'        => array( 'type' => 'array', 'default' => array(), 'items' => array( 'type' => 'string' ) ),
+			'start_date'   => array( 'type' => 'string', 'default' => '' ),
+			'due_date'     => array( 'type' => 'string', 'default' => '' ),
+			'lead_user_id' => array( 'type' => 'integer', 'default' => 0 ),
+			'scope'        => array( 'type' => 'string', 'default' => '' ),
+			'description'  => array( 'type' => 'string', 'default' => '' ),
+		);
+		register_rest_route(
+			self::NS,
+			'/projects',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'save_project' ),
+				'permission_callback' => array( $this, 'staff' ),
+				'args'                => $fields,
+			)
+		);
+		register_rest_route(
+			self::NS,
+			'/projects/(?P<id>\d+)',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'save_project' ),
+				'permission_callback' => array( $this, 'staff' ),
+				'args'                => $id + $fields,
+			)
+		);
 		register_rest_route(
 			self::NS,
 			'/projects/(?P<id>\d+)/stage',
@@ -133,6 +166,40 @@ final class ProjectEndpoints extends Controller {
 						'default' => '',
 					),
 				),
+			)
+		);
+	}
+
+	/**
+	 * Create or edit a project.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function save_project( $request ) {
+		$id   = (int) $request['id'];
+		$data = array(
+			'name'         => sanitize_text_field( (string) $request['name'] ),
+			'org_id'       => (int) $request['org_id'],
+			'stage'        => (string) $request['stage'],
+			'types'        => array_map( 'sanitize_key', (array) $request['types'] ),
+			'start_date'   => sanitize_text_field( (string) $request['start_date'] ),
+			'due_date'     => sanitize_text_field( (string) $request['due_date'] ),
+			'lead_user_id' => (int) $request['lead_user_id'],
+			'scope'        => (string) $request['scope'],
+			'description'  => (string) $request['description'],
+		);
+		if ( $data['start_date'] && $data['due_date'] && $data['due_date'] < $data['start_date'] ) {
+			return $this->respond( new \WP_Error( 'blkrm_project_dates', __( 'The due date is before the start date.', 'blkrm-portal' ), array( 'status' => 400 ) ) );
+		}
+		$result = Projects::save_logged( $data, $id ? $id : null );
+		if ( is_wp_error( $result ) ) {
+			return $this->respond( $result );
+		}
+		return $this->respond(
+			array(
+				'id'  => $result,
+				'url' => \BLKRM\Portal\Portal\Router::url( 'project/' . $result ),
 			)
 		);
 	}

@@ -7,6 +7,9 @@
 
 namespace BLKRM\Portal\Data;
 
+use BLKRM\Portal\Audit\AuditLog;
+use BLKRM\Portal\Auth\Roles;
+
 use BLKRM\Portal\Install\Schema;
 
 defined( 'ABSPATH' ) || exit;
@@ -172,6 +175,40 @@ final class Projects {
 		$fields['created_at'] = $fields['updated_at'];
 		$ok                   = $wpdb->insert( $t, $fields ); // phpcs:ignore
 		return $ok ? (int) $wpdb->insert_id : new \WP_Error( 'blkrm_db', __( 'Could not save the project.', 'blkrm-portal' ) );
+	}
+
+	/**
+	 * Save a project from a staff form (portal or WP-admin) and log it.
+	 * A lead who isn't BLKRM staff is dropped.
+	 *
+	 * @param array    $data Fields (see save()).
+	 * @param int|null $id   Existing ID for update.
+	 * @return int|\WP_Error Project ID.
+	 */
+	public static function save_logged( array $data, $id = null ) {
+		if ( ! empty( $data['lead_user_id'] ) && ! user_can( (int) $data['lead_user_id'], Roles::CAP_MANAGE ) ) {
+			$data['lead_user_id'] = 0;
+		}
+		$before = $id ? self::get( (int) $id ) : null;
+		if ( $id && ! $before ) {
+			return new \WP_Error( 'blkrm_not_found', __( 'Project not found.', 'blkrm-portal' ), array( 'status' => 404 ) );
+		}
+		$result = self::save( $data, $id ? (int) $id : null );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		$log = array(
+			'org_id'      => (int) $data['org_id'],
+			'project_id'  => $result,
+			'object_type' => 'project',
+			'object_id'   => $result,
+		);
+		$stage = (string) ( $data['stage'] ?? '' );
+		if ( $before && '' !== $stage && $before->stage !== $stage ) {
+			AuditLog::record( 'project_stage_changed', $log + array( 'details' => array( 'from' => $before->stage, 'to' => $stage ) ) );
+		}
+		AuditLog::record( $id ? 'project_updated' : 'project_created', $log );
+		return $result;
 	}
 
 	/**

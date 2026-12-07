@@ -63,8 +63,8 @@ $org_name = $ctx['org'] ? $ctx['org']->name : '';
 					<div class="viewpick" role="group" aria-labelledby="viewpick-label">
 						<span class="viewpick__label" id="viewpick-label"><?php esc_html_e( 'Choose your view', 'blkrm-portal' ); ?></span>
 						<span class="seg seg--sm">
-							<button type="button" class="seg__btn" data-blkrm-view="<?php echo isset( $ctx['project'] ) ? (int) $ctx['project']->org_id : -1; ?>" aria-pressed="<?php echo $ctx['preview'] ? 'true' : 'false'; ?>"<?php echo $ctx['clients'] ? '' : ' disabled'; ?>><?php esc_html_e( 'Client', 'blkrm-portal' ); ?></button>
-							<button type="button" class="seg__btn" data-blkrm-view="0" aria-pressed="<?php echo $ctx['preview'] ? 'false' : 'true'; ?>"><?php esc_html_e( 'BLKRM', 'blkrm-portal' ); ?></button>
+							<button type="button" class="seg__btn" data-blkrm-viewas="<?php echo isset( $ctx['project'] ) ? (int) $ctx['project']->org_id : -1; ?>" aria-pressed="<?php echo $ctx['preview'] ? 'true' : 'false'; ?>"<?php echo $ctx['clients'] ? '' : ' disabled'; ?>><?php esc_html_e( 'Client', 'blkrm-portal' ); ?></button>
+							<button type="button" class="seg__btn" data-blkrm-viewas="0" aria-pressed="<?php echo $ctx['preview'] ? 'false' : 'true'; ?>"><?php esc_html_e( 'BLKRM', 'blkrm-portal' ); ?></button>
 						</span>
 					</div>
 				<?php endif; ?>
@@ -88,14 +88,14 @@ $org_name = $ctx['org'] ? $ctx['org']->name : '';
 				<?php if ( count( $ctx['clients'] ) > 1 ) : ?>
 					<label class="preview-bar__pick">
 						<span class="sr-only"><?php esc_html_e( 'Preview another client', 'blkrm-portal' ); ?></span>
-						<select data-blkrm-view-client>
+						<select data-blkrm-viewas-client>
 							<?php foreach ( $ctx['clients'] as $c ) : ?>
 								<option value="<?php echo (int) $c->id; ?>" <?php selected( (int) $ctx['org']->id, (int) $c->id ); ?>><?php echo esc_html( $c->name ); ?></option>
 							<?php endforeach; ?>
 						</select>
 					</label>
 				<?php endif; ?>
-				<button type="button" class="btn btn--sm btn--light" data-blkrm-view="0"><?php esc_html_e( 'Back to BLKRM view', 'blkrm-portal' ); ?></button>
+				<button type="button" class="btn btn--sm btn--light" data-blkrm-viewas="0"><?php esc_html_e( 'Back to BLKRM view', 'blkrm-portal' ); ?></button>
 			</div>
 		<?php endif; ?>
 

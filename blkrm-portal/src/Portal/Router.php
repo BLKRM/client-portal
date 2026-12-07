@@ -79,6 +79,8 @@ final class Router {
 		add_rewrite_rule( "^{$s}/logout/?$", 'index.php?blkrm_route=logout', 'top' );
 		add_rewrite_rule( "^{$s}/(forgot|reset)/?$", 'index.php?blkrm_route=$matches[1]', 'top' );
 		add_rewrite_rule( "^{$s}/(" . implode( '|', self::SECTIONS ) . ')/?$', 'index.php?blkrm_route=$matches[1]', 'top' );
+		add_rewrite_rule( "^{$s}/project/new/?$", 'index.php?blkrm_route=project_form&blkrm_arg=0', 'top' );
+		add_rewrite_rule( "^{$s}/project/([0-9]+)/edit/?$", 'index.php?blkrm_route=project_form&blkrm_arg=$matches[1]', 'top' );
 		add_rewrite_rule( "^{$s}/project/([0-9]+)/?$", 'index.php?blkrm_route=project&blkrm_arg=$matches[1]', 'top' );
 		add_rewrite_rule( "^{$s}/resource/([0-9]+)/?$", 'index.php?blkrm_route=resource&blkrm_arg=$matches[1]', 'top' );
 		add_rewrite_rule( "^{$s}/download/([A-Za-z0-9_.-]+)/?$", 'index.php?blkrm_route=download&blkrm_arg=$matches[1]', 'top' );

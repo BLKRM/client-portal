@@ -105,6 +105,28 @@ final class Pages {
 				$ctx['route']       = 'projects';
 				break;
 
+			case 'project_form':
+				$project = (int) $arg ? Projects::get( (int) $arg ) : null;
+				if ( ! $is_staff || ( (int) $arg && ! $project ) ) {
+					if ( $ctx['preview'] ) {
+						// Client view has no editor: show the project as the client sees it.
+						wp_safe_redirect( $project ? Router::url( 'project/' . (int) $project->id ) : Router::url( 'projects' ) );
+						exit;
+					}
+					$this->not_found( $ctx );
+					return;
+				}
+				$org_pick         = isset( $_GET['org'] ) ? absint( $_GET['org'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				$ctx['project']   = $project;
+				$ctx['title']     = $project ? sprintf( /* translators: %s: project name */ __( 'Edit %s', 'blkrm-portal' ), $project->name ) : __( 'New project', 'blkrm-portal' );
+				$ctx['orgs']      = array_values( array_filter( Orgs::all(), static function ( $o ) use ( $project ) { return 'active' === $o->status || ( $project && (int) $o->id === (int) $project->org_id ); } ) );
+				$ctx['org_pick']  = $project ? (int) $project->org_id : $org_pick;
+				$ctx['leads']     = Projects::staff_users();
+				$ctx['approvals'] = $project ? Approvals::current( (int) $project->id ) : array();
+				$template         = 'project-form';
+				$ctx['route']     = 'projects';
+				break;
+
 			case 'files':
 				$ctx['title'] = __( 'Files', 'blkrm-portal' );
 				$ctx['files'] = Files::list_for( $is_staff ? array() : array( 'org_id' => $scope ) );

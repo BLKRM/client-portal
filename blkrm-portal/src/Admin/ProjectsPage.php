@@ -9,7 +9,6 @@
 
 namespace BLKRM\Portal\Admin;
 
-use BLKRM\Portal\Audit\AuditLog;
 use BLKRM\Portal\Auth\Roles;
 use BLKRM\Portal\Data\Orgs;
 use BLKRM\Portal\Data\Projects;
@@ -169,19 +168,10 @@ final class ProjectsPage {
 			'scope'        => isset( $_POST['scope'] ) ? wp_kses_post( wp_unslash( $_POST['scope'] ) ) : '',
 			'lead_user_id' => isset( $_POST['lead_user_id'] ) ? absint( $_POST['lead_user_id'] ) : 0,
 		);
-		if ( $data['lead_user_id'] && ! user_can( $data['lead_user_id'], Roles::CAP_MANAGE ) ) {
-			$data['lead_user_id'] = 0;
-		}
-		$before = $id ? Projects::get( $id ) : null;
-		$result = Projects::save( $data, $id ? $id : null );
+		$result = Projects::save_logged( $data, $id ? $id : null );
 		if ( is_wp_error( $result ) ) {
 			AdminMenu::back( self::PAGE, $id ? array( 'project' => $id ) : array( 'new' => 1 ), $result->get_error_message(), 'error' );
 		}
-		$before_stage = isset( $before ) && $before ? $before->stage : '';
-		if ( $id && $before_stage && $before_stage !== $data['stage'] ) {
-			AuditLog::record( 'project_stage_changed', array( 'org_id' => $data['org_id'], 'project_id' => $result, 'object_type' => 'project', 'object_id' => $result, 'details' => array( 'from' => $before_stage, 'to' => $data['stage'] ) ) );
-		}
-		AuditLog::record( $id ? 'project_updated' : 'project_created', array( 'org_id' => $data['org_id'], 'project_id' => $result, 'object_type' => 'project', 'object_id' => $result ) );
 		AdminMenu::back( self::PAGE, array( 'project' => $result ), __( 'Project saved.', 'blkrm-portal' ) );
 	}
 }
