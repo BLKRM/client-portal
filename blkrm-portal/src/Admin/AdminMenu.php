@@ -27,6 +27,7 @@ final class AdminMenu {
 		add_action( 'admin_enqueue_scripts', array( $this, 'assets' ) );
 		OrgsPage::hooks();
 		ProjectsPage::hooks();
+		TeamPage::hooks();
 		SettingsPage::hooks();
 	}
 
@@ -45,6 +46,7 @@ final class AdminMenu {
 		);
 		add_submenu_page( 'blkrm-portal', __( 'Clients', 'blkrm-portal' ), __( 'Clients', 'blkrm-portal' ), Roles::CAP_MANAGE, 'blkrm-portal', array( OrgsPage::class, 'render' ) );
 		add_submenu_page( 'blkrm-portal', __( 'Projects', 'blkrm-portal' ), __( 'Projects', 'blkrm-portal' ), Roles::CAP_MANAGE, 'blkrm-portal-projects', array( ProjectsPage::class, 'render' ) );
+		add_submenu_page( 'blkrm-portal', __( 'Team', 'blkrm-portal' ), __( 'Team', 'blkrm-portal' ), Roles::CAP_MANAGE, TeamPage::PAGE, array( TeamPage::class, 'render' ) );
 		add_submenu_page( 'blkrm-portal', __( 'Settings', 'blkrm-portal' ), __( 'Settings + Storage', 'blkrm-portal' ), Roles::CAP_SETTINGS, 'blkrm-portal-settings', array( SettingsPage::class, 'render' ) );
 	}
 

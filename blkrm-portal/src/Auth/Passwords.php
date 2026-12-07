@@ -116,6 +116,47 @@ final class Passwords {
 	}
 
 	/**
+	 * Invite someone to the BLKRM team (staff). Same 7-day link as a
+	 * client invite, with team wording.
+	 *
+	 * @param \WP_User $user  User.
+	 * @param bool     $fresh True for a new login (create a password), false for an existing one (sign in).
+	 * @return bool
+	 */
+	public static function send_team_invite( $user, $fresh = true ) {
+		$url = Router::url( 'login' );
+		if ( $fresh ) {
+			update_user_meta( $user->ID, self::INVITE_META, time() );
+			$url = self::link( $user, true );
+			if ( is_wp_error( $url ) ) {
+				return false;
+			}
+		}
+		$inviter = wp_get_current_user();
+		$who     = $inviter && $inviter->exists() ? $inviter->display_name : 'BLKRM';
+		return Mailer::send(
+			$user->user_email,
+			__( 'You’re on the BLKRM team in the client portal', 'blkrm-portal' ),
+			array(
+				'heading' => __( 'Welcome to the team', 'blkrm-portal' ),
+				'lines'   => array(
+					/* translators: %s: inviter */
+					sprintf( __( '%s added you to the BLKRM team in the client portal.', 'blkrm-portal' ), $who ),
+					__( 'You can see every client’s projects, files, requests and approvals, and switch to Client view to see exactly what a client sees.', 'blkrm-portal' ),
+				),
+				'button'  => $fresh ? __( 'Create your password', 'blkrm-portal' ) : __( 'Sign in', 'blkrm-portal' ),
+				'url'     => $url,
+				'after'   => array(
+					$fresh
+						/* translators: %s: email address */
+						? sprintf( __( 'You’ll sign in with this email address: %s. The link works for 7 days.', 'blkrm-portal' ), $user->user_email )
+						: __( 'Sign in with your usual email and password.', 'blkrm-portal' ),
+				),
+			)
+		);
+	}
+
+	/**
 	 * Tell someone who already has a login that they were added to a client.
 	 *
 	 * @param \WP_User $user     User.

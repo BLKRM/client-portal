@@ -561,6 +561,34 @@ if ( ! $mail_log ) {
 $pp = http( $alex, 'GET', "$base/portal/project/$p_mine/" );
 check( false !== strpos( $pp['body'], 'target="_blank" rel="noopener"' ) && false !== strpos( $pp['body'], 'panel__head--ink' ), 'portal → WP-admin links open a new tab; Scope + Brief header is black' );
 
+echo "== Team (wp-admin)\n";
+$tp = http( $alex, 'GET', "$base/wp-admin/admin.php?page=blkrm-portal-team" );
+check( 200 === $tp['code'] && false !== strpos( $tp['body'], 'Invite a team member' ) && false !== strpos( $tp['body'], 'Alex' ), 'staff see the Team screen' );
+$mt = http( $maya, 'GET', "$base/wp-admin/admin.php?page=blkrm-portal-team" );
+check( false === strpos( $mt['body'], 'Invite a team member' ), 'clients cannot open the Team screen' );
+preg_match( '#value="blkrm_add_staff">.*?name="_wpnonce" value="([^"]+)"#s', $tp['body'], $n );
+$cl = http( $alex, 'POST', "$base/wp-admin/admin-post.php", http_build_query( array( 'action' => 'blkrm_add_staff', 'email' => 'jordan@example.test', '_wpnonce' => $n[1] ?? '' ) ) );
+$tp2 = http( $alex, 'GET', "$base/wp-admin/admin.php?page=blkrm-portal-team" );
+check( false !== strpos( $tp2['body'], 'belongs to a client login' ), 'a client login cannot be added to the team' );
+$temail = 'team-' . getmypid() . '@example.com';
+http( $alex, 'POST', "$base/wp-admin/admin-post.php", http_build_query( array( 'action' => 'blkrm_add_staff', 'email' => $temail, 'display_name' => 'Tess Team', '_wpnonce' => $n[1] ?? '' ) ) );
+$tp3 = http( $alex, 'GET', "$base/wp-admin/admin.php?page=blkrm-portal-team" );
+check( false !== strpos( $tp3['body'], 'Tess Team added to the team' ) && false !== strpos( $tp3['body'], 'Invite sent' ), 'staff invite a team member' );
+$mail_log = getenv( 'BLKRM_MAIL_LOG' );
+if ( $mail_log && is_readable( $mail_log ) ) {
+	$tm   = last_mail( $mail_log, $temail );
+	$link = mail_link( $tm, 'reset' );
+	check( '' !== $link && false !== strpos( $tm['message'], 'Welcome to the team' ), 'team invite email with a password link' );
+	reset_with( $base, $tmp . '/tess.cookies', $link, 'tess-pass-123', 'tess-pass-123' );
+	list( $tess, $r ) = login( $base, $temail, 'tess-pass-123', 'tess-login' );
+	check( 302 === $r['code'] && 200 === http( $tess, 'GET', "$base/portal/project/$p_other/" )['code'], 'new team member signs in and sees every client' );
+	preg_match( '#<td><strong>Tess Team</strong>.*?blkrm_remove_staff">\s*<input type="hidden" name="user_id" value="(\d+)">\s*<input type="hidden" id="_wpnonce" name="_wpnonce" value="([^"]+)"#s', http( $alex, 'GET', "$base/wp-admin/admin.php?page=blkrm-portal-team" )['body'], $rm );
+	http( $alex, 'POST', "$base/wp-admin/admin-post.php", http_build_query( array( 'action' => 'blkrm_remove_staff', 'user_id' => $rm[1] ?? 0, '_wpnonce' => $rm[2] ?? '' ) ) );
+	$tp4 = http( $alex, 'GET', "$base/wp-admin/admin.php?page=blkrm-portal-team" );
+	check( false !== strpos( $tp4['body'], 'Tess Team removed from the team' ), 'staff remove a team member' );
+	check( 200 !== http( $tess, 'GET', "$base/portal/" )['code'], 'a removed team member is signed out of the portal' );
+}
+
 echo "== Projects in the portal (create + edit)\n";
 list( $fnonce, $fp ) = rest_nonce( $base, $alex, $p_mine );
 $np = http( $alex, 'GET', "$base/portal/project/new/" );

@@ -4,7 +4,7 @@ Tags: client portal, project management, file sharing, approvals
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.5.1
+Stable tag: 0.6.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,6 +33,11 @@ Forked from WP Agency Hub by Seth Shoultes (GPL-2.0-or-later).
 4. Add clients, people and projects.
 
 == Changelog ==
+
+= 0.6.0 =
+* Choose your view: BLKRM staff switch between "Client" and "BLKRM" at the top of every portal page. Client view shows exactly what that client sees, with a bar to switch clients or go back. Nothing is saved while in Client view, and it isn't recorded in the client's activity.
+* New project and Edit project now open inside the portal (name, client, types, stage, lead, dates, scope of work, creative brief). WP-admin → Projects still works as a fallback; both save the same way and keep the Scope + Brief approval gate.
+* Team screen (WP-admin → BLKRM Portal → Team): see the BLKRM team and the projects each person leads, invite someone with a "Create your password" email, resend invites, and remove someone (signs them out and clears them as lead on active projects). Client logins can't be added to the team. Access by client comes in a later version.
 
 = 0.5.1 =
 * Forgot password now works inside the portal: enter your email, get a link, choose a new password. No more WordPress login page (which showed a 404 on some hosts).
