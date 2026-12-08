@@ -27,6 +27,7 @@ requests and the Resources library are done. Proof feedback comes in Phase 4.
 | **Resources** (0.5.0) | Trainings, workshops, worksheets, templates and guides, each an uploaded file, a video (uploaded, or a YouTube / Vimeo link played in the portal) or an external link. Two shelves: *Picked for you* (shared with one client) and *For Clients* (every client). Kind filter chips, a NEW badge for 14 days. Staff add, edit, set the audience, publish / unpublish and see how often each was opened (every open is recorded). |
 | **Sign-in help + invites** (0.5.1) | *Forgot password?* opens the portal's own reset page (`/portal/forgot/`), which emails a link to `/portal/reset/` (24 hours; the same answer whether or not the email has an account; 5 requests per 15 minutes per IP, `blkrm_portal_forgot_limit`). New people get a branded invite with a 7-day *Create your password* link; people who already had a login get a "you've been added" email. Staff can resend from the client's People list, which tags anyone who hasn't set a password yet. *Settings + Storage → Send a test email* checks the site can send mail. Admin screens have *Go to Portal*; portal links into WP-admin open a new tab. |
 | **Staff tools** (0.6.0) | *Choose your view* (top bar, staff only): **Client** previews the portal exactly as a client sees it (`POST /me/view {org_id}`; `-1` = last client previewed, `0` = BLKRM view). Every other portal write is refused with `409 blkrm_preview` while previewing, nothing is audit-logged, and WP-admin always shows the staff view. **New project / Edit project** live at `/portal/project/new/` and `/portal/project/{id}/edit/`, saving through `POST /projects` and `POST /projects/{id}` (same `Projects::save_logged` as WP-admin). **WP-admin → Team** (site admins only, `blkrm_manage_settings`) invites, resends and removes BLKRM team members (`blkrm_staff` role). |
+| **PDF exports** (0.6.1) | `/portal/project/{id}/pdf/?part=scope|timeline|both` returns a branded PDF (cover + Scope + Brief and/or Gantt + milestones/to-dos table) for anyone who can view the project. Built by `src/Pdf/` (a small, dependency-free PDF writer: embedded, subset Proxima Nova with kerning and searchable text; the BLKRM mark as vectors). |
 | **Timeline** (0.3.0) | Gantt bars per stage with milestone diamonds and a "today" line; weekly ticks, monthly for long projects. Staff add, complete and remove milestones and edit phase dates. Moving a project forward fills in empty dates (the stage it leaves ends today, the next starts today). Progress = milestones done ÷ milestones, or the stage's place in the pipeline when there are none; Delivered = 100%. |
 | **Activity** (0.3.0) | Per-project feed from the audit log: stage moves, approvals, milestones, uploads. Downloads show to staff only. |
 | **Uploads** | Chunked (8 MB), resumable, SHA-256-checked per chunk, any order, retries with backoff. Files up to 2 GB by default. Extension allow-list for print formats; content sniffing blocks HTML/SVG/PHP/executables. |
@@ -92,6 +93,15 @@ Each file version remembers where it lives, so local and R2 files work side by s
 The portal loads Proxima Nova from the BLKRM Adobe Fonts kit (`agr6dga`). Make sure the
 site's domain is listed in that kit's settings. Until it is, the portal falls back to the system UI font.
 
+PDF exports embed their own copy of Proxima Nova (Light, Regular, Bold, Extrabold), subset to Latin
+characters, in `pdf-assets/font-*.php`, plus the condensed mark in `pdf-assets/logo.php`. The files are PHP
+so the web server never serves them as downloadable fonts. To rebuild them from the design-system OTFs
+(needs `pip install fonttools`):
+
+```bash
+python3 bin/build-pdf-assets.py <folder with ProximaNova-*.otf> <blkrm-condensed-mark.svg>
+```
+
 ## Settings and filters
 
 | Constant / filter | Default | Purpose |
@@ -112,6 +122,7 @@ site's domain is listed in that kit's settings. Until it is, the portal falls ba
 | `blkrm_portal_font_css` | Adobe kit URL | Font stylesheet ('' to disable) |
 | `blkrm_portal_request_notify` | admin email | Who is emailed about new and updated requests |
 | `blkrm_portal_forgot_limit` | 5 | Reset-link requests allowed per IP per 15 minutes |
+| `blkrm_portal_pdf_footer` | `HELLO@BLKRM.COM  \|  713-204-4334  \|  BLKRM.COM` | Contact line at the foot of PDF pages |
 
 ## REST API (`/wp-json/blkrm/v1/`)
 
@@ -137,7 +148,7 @@ vendor/bin/phpunit
 ```
 
 `vendor/bin/phpunit` runs the unit tests: crypto, storage, ranges, tokens, file types, R2 signing,
-the Scope + Brief gate, progress and the Timeline layout.
+the Scope + Brief gate, progress, the Timeline layout and the PDF writer (fonts, wrapping, text blocks).
 `tests/smoke/` holds the end-to-end test against a real WordPress site; see its README.
 
 Code layout: `src/` (namespaced `BLKRM\Portal\`, PSR-4, no Composer needed at

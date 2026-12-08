@@ -628,6 +628,19 @@ check( $gate['code'] >= 400, 'editing cannot skip the Scope + Brief approval gat
 $miss = api( $base, $alex, $fnonce, 'POST', 'projects/999999', array( 'name' => 'x', 'org_id' => 1 ) );
 check( 404 === $miss['code'], 'editing a missing project is a 404' );
 
+echo "== Project PDF downloads\n";
+foreach ( array( 'scope', 'timeline', 'both' ) as $part ) {
+	$pdf = http( $maya, 'GET', "$base/portal/project/$p_mine/pdf/?part=$part" );
+	check( 200 === $pdf['code'] && 0 === strpos( $pdf['body'], '%PDF-' ) && false !== stripos( $pdf['headers'], 'Content-Type: application/pdf' ), "client downloads the $part PDF" );
+	check( (bool) preg_match( '/Content-Disposition: attachment; filename="BLKRM_Patient-Welcome-Kit_[A-Za-z-]+_\\d{4}-\\d{2}-\\d{2}\\.pdf"/i', $pdf['headers'] ), "$part PDF has a branded file name" );
+}
+$np = http( $maya, 'GET', "$base/portal/project/$p_other/pdf/" );
+check( 404 === $np['code'] && 0 !== strpos( $np['body'], '%PDF-' ), 'clients cannot download another client\'s project PDF' );
+$sp = http( $alex, 'GET', "$base/portal/project/$p_other/pdf/?part=nonsense" );
+check( 200 === $sp['code'] && 0 === strpos( $sp['body'], '%PDF-' ), 'staff download any project PDF (unknown part falls back to both)' );
+$pg = http( $maya, 'GET', "$base/portal/project/$p_mine/" );
+check( false !== strpos( $pg['body'], 'data-blkrm-pdfpick' ) && false !== strpos( $pg['body'], 'data-blkrm-pdf-part="timeline"' ), 'project page has the Download PDF picker and Timeline link' );
+
 echo "== Choose your view (staff preview)\n";
 list( $vnonce, $vp ) = rest_nonce( $base, $alex, $p_mine );
 check( false !== strpos( $vp['body'], 'Choose your view' ) && false === strpos( $vp['body'], 'preview-bar' ), 'staff see the view picker, in BLKRM view' );

@@ -95,6 +95,25 @@ $decide = static function ( $a ) use ( $is_staff ) {
 				<?php endif; ?>
 			</ul>
 		<?php endif; ?>
+		<details class="pdfpick" data-blkrm-pdfpick>
+			<summary class="btn btn--ghost"><?php echo Pages::icon( 'down', 14 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php esc_html_e( 'Download PDF', 'blkrm-portal' ); ?></summary>
+			<form class="pdfpick__menu" method="get" action="<?php echo esc_url( Router::url( 'project/' . $pid . '/pdf' ) ); ?>">
+				<fieldset class="stack-sm">
+					<legend class="eyebrow"><?php esc_html_e( 'What to include', 'blkrm-portal' ); ?></legend>
+					<?php
+					$pdf_parts = array(
+						'scope'    => array( __( 'Scope + Brief', 'blkrm-portal' ), __( 'Scope of work and creative brief, with approval status', 'blkrm-portal' ) ),
+						'timeline' => array( __( 'Timeline', 'blkrm-portal' ), __( 'Gantt chart, milestones and to-dos', 'blkrm-portal' ) ),
+						'both'     => array( __( 'Both', 'blkrm-portal' ), __( 'Everything, behind a project overview', 'blkrm-portal' ) ),
+					);
+					?>
+					<?php foreach ( $pdf_parts as $pk => $pl ) : ?>
+						<label class="pdfpick__opt"><input type="radio" name="part" value="<?php echo esc_attr( $pk ); ?>"<?php checked( 'both', $pk ); ?>> <span><strong><?php echo esc_html( $pl[0] ); ?></strong><span class="muted small"><?php echo esc_html( $pl[1] ); ?></span></span></label>
+					<?php endforeach; ?>
+				</fieldset>
+				<button type="submit" class="btn btn--accent btn--block"><?php esc_html_e( 'Download', 'blkrm-portal' ); ?></button>
+			</form>
+		</details>
 		<?php if ( $is_staff ) : ?>
 			<a class="btn btn--ghost" href="<?php echo esc_url( Router::url( 'project/' . $pid . '/edit' ) ); ?>"><?php esc_html_e( 'Edit project', 'blkrm-portal' ); ?></a>
 		<?php endif; ?>
@@ -255,6 +274,7 @@ $decide = static function ( $a ) use ( $is_staff ) {
 		<div class="panel">
 			<div class="panel__head">
 				<h2 class="title"><?php esc_html_e( 'Timeline', 'blkrm-portal' ); ?><span class="dot">.</span></h2>
+				<a class="link small pdf-link" href="<?php echo esc_url( add_query_arg( 'part', 'timeline', Router::url( 'project/' . $pid . '/pdf' ) ) ); ?>" data-blkrm-pdf-part="timeline"><?php echo Pages::icon( 'down', 13 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php esc_html_e( 'Download PDF', 'blkrm-portal' ); ?></a>
 				<span class="legend small muted"><span class="legend__bar"></span> <?php esc_html_e( 'Phase', 'blkrm-portal' ); ?> <span class="diamond" aria-hidden="true"></span> <?php esc_html_e( 'Milestone', 'blkrm-portal' ); ?> <span class="legend__today"></span> <?php esc_html_e( 'Today', 'blkrm-portal' ); ?></span>
 			</div>
 			<?php if ( ! $tl ) : ?>

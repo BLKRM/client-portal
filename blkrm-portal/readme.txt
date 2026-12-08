@@ -4,7 +4,7 @@ Tags: client portal, project management, file sharing, approvals
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.6.0
+Stable tag: 0.6.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,6 +33,11 @@ Forked from WP Agency Hub by Seth Shoultes (GPL-2.0-or-later).
 4. Add clients, people and projects.
 
 == Changelog ==
+
+= 0.6.1 =
+* Download PDF on every project (top right) and on the Timeline tab. Choose Scope + Brief, Timeline, or Both. The PDF follows the BLKRM proposal style, set in Proxima Nova with the BLKRM mark: a dark project overview cover (client, project, short description, type, lead, start, stage, due), the scope of work and creative brief with their approval status, a Gantt timeline (done, current and upcoming stages, milestones, today and due lines), and a milestones + to-dos table with the next item highlighted.
+* PDFs only show what the client can see (client-visible to-dos; the version sent for approval while one is waiting). Clients can only download their own projects. Downloads appear in the staff activity feed.
+* Request form budget ranges: Not sure yet, Under $500, $500 – $2,500, $2,500 – $5,000, $5,000 – $10,000, $10,000+. Older requests keep the range they were sent with.
 
 = 0.6.0 =
 * Choose your view: BLKRM staff switch between "Client" and "BLKRM" at the top of every portal page. Client view shows exactly what that client sees, with a bar to switch clients or go back. Nothing is saved while in Client view, and it isn't recorded in the client's activity.

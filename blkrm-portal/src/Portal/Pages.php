@@ -21,6 +21,7 @@ use BLKRM\Portal\Data\Projects;
 use BLKRM\Portal\Data\Requests;
 use BLKRM\Portal\Data\Resources;
 use BLKRM\Portal\Data\Todos;
+use BLKRM\Portal\Pdf\ProjectReport;
 use BLKRM\Portal\Rest\PreferenceEndpoints;
 
 defined( 'ABSPATH' ) || exit;
@@ -104,6 +105,30 @@ final class Pages {
 				$template           = 'project';
 				$ctx['route']       = 'projects';
 				break;
+
+			case 'project_pdf':
+				$project = Projects::get( (int) $arg );
+				if ( ! $project || ! Access::can_view_project( $user_id, (int) $project->id ) ) {
+					$this->not_found( $ctx );
+					return;
+				}
+				$part = isset( $_GET['part'] ) ? sanitize_key( wp_unslash( $_GET['part'] ) ) : 'both'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				$part = in_array( $part, ProjectReport::PARTS, true ) ? $part : 'both';
+				$today = current_time( 'Y-m-d' );
+				$bytes = ( new ProjectReport( ProjectReport::from_project( $project, $today ), $part ) )->render();
+				AuditLog::record(
+					'project_pdf_downloaded',
+					array(
+						'org_id'     => (int) $project->org_id,
+						'project_id' => (int) $project->id,
+						'details'    => array( 'part' => $part ),
+					)
+				);
+				header( 'Content-Type: application/pdf' );
+				header( 'Content-Disposition: attachment; filename="' . ProjectReport::filename( $project->name, $part, $today ) . '"' );
+				header( 'Content-Length: ' . strlen( $bytes ) );
+				echo $bytes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				return;
 
 			case 'project_form':
 				$project = (int) $arg ? Projects::get( (int) $arg ) : null;
@@ -470,6 +495,7 @@ final class Pages {
 			$labels['todo_shared']     = __( 'made “%s” visible to the client', 'blkrm-portal' );
 			$labels['todo_hidden']     = __( 'hid “%s” from the client', 'blkrm-portal' );
 			$labels['resource_opened'] = __( 'opened the resource “%s”', 'blkrm-portal' );
+			$labels['project_pdf_downloaded'] = __( 'downloaded the %s PDF', 'blkrm-portal' );
 		}
 		return $labels;
 	}
@@ -494,6 +520,13 @@ final class Pages {
 			if ( ! empty( $details['on_behalf'] ) ) {
 				$label .= ' ' . __( '(on the client’s behalf)', 'blkrm-portal' );
 			}
+		} elseif ( 'project_pdf_downloaded' === $event->action ) {
+			$parts = array(
+				'scope'    => __( 'Scope + Brief', 'blkrm-portal' ),
+				'timeline' => __( 'Timeline', 'blkrm-portal' ),
+				'both'     => __( 'project overview', 'blkrm-portal' ),
+			);
+			$arg   = $parts[ $details['part'] ?? '' ] ?? $parts['both'];
 		} else {
 			$arg = (string) ( $details['name'] ?? '' );
 		}

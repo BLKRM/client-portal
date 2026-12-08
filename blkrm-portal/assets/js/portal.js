@@ -616,6 +616,44 @@
 		select(hash.indexOf('approve-') === 0 ? 'overview' : hash);
 	}
 
+	/* ---------- Project detail: Download PDF picker ---------- */
+	(function () {
+		var pick = document.querySelector('[data-blkrm-pdfpick]');
+		if (!pick) { return; }
+		function choose(part) {
+			var r = pick.querySelector('input[name="part"][value="' + part + '"]');
+			if (r) { r.checked = true; }
+		}
+		pick.addEventListener('toggle', function () {
+			if (!pick.open) { return; }
+			// From the Timeline tab, start on Timeline.
+			var tab = document.querySelector('[role="tab"][aria-selected="true"]');
+			if (tab && tab.id === 'tab-timeline' && !pick.hasAttribute('data-picked')) { choose('timeline'); }
+		});
+		pick.addEventListener('change', function () { pick.setAttribute('data-picked', ''); });
+		pick.querySelector('form').addEventListener('submit', function () {
+			// The browser downloads the file and stays on the page: just close the menu.
+			setTimeout(function () { pick.open = false; }, 0);
+		});
+		document.addEventListener('click', function (e) {
+			var link = e.target.closest('[data-blkrm-pdf-part]');
+			if (link) {
+				e.preventDefault();
+				choose(link.getAttribute('data-blkrm-pdf-part'));
+				pick.setAttribute('data-picked', '');
+				pick.open = true;
+				pick.scrollIntoView({ behavior: 'smooth', block: 'center' });
+				var first = pick.querySelector('input:checked');
+				if (first) { first.focus({ preventScroll: true }); }
+				return;
+			}
+			if (pick.open && !pick.contains(e.target)) { pick.open = false; }
+		});
+		document.addEventListener('keydown', function (e) {
+			if (e.key === 'Escape' && pick.open) { pick.open = false; pick.querySelector('summary').focus(); }
+		});
+	}());
+
 	/* ---------- Project detail: actions ---------- */
 	function busy(el, on) { $all('button, input, select, textarea', el).forEach(function (x) { x.disabled = on; }); }
 	function reload() { window.location.reload(); }

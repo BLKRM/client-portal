@@ -4,7 +4,7 @@ A password-protected client hub for **Black Room Creative (BLKRM)**: project man
 asset management, feedback + revisions, and secure file exchange. It runs as a WordPress plugin
 on blkrm.com, and the whole experience is BLKRM-branded: clients work *inside BLKRM's tool*.
 
-_Last updated: 2026-12-07 · Status: Phases 0–2 done; Phase 3 built (0.5.0) + first feedback round (0.5.1: password reset, invites, admin ↔ portal links, look); 0.6.0 staff tools built (Choose your view, projects in the portal, Team; Team is admin-only); R2 live on staging + production; next 0.6.1 PDF exports_
+_Last updated: 2026-12-08 · Status: Phases 0–2 done; Phase 3 built (0.5.0) + first feedback round (0.5.1: password reset, invites, admin ↔ portal links, look); 0.6.0 staff tools built (Choose your view, projects in the portal, Team; Team is admin-only); 0.6.1 PDF exports built; R2 live on staging + production; next Phase 4 (Files + Feedback)_
 
 ---
 
@@ -245,7 +245,7 @@ REST route and portal page.
 | **2. Home + To-dos** ✅ built (0.4.0) | Dashboard, calendar + date box, to-dos with visibility toggle, activity feed | At-a-glance view for both sides |
 | **3. Requests + Resources** ✅ built (0.5.0) | 3-step intake form (multi-type), request queue with accept-with-edits / request changes / decline, accept → project; Resources library | Clients start projects themselves and get value between projects |
 | **3a. Staff tools** (0.6.0, built) | Create + edit projects inside the portal (shared save code with WP-admin, which stays as a fallback); Team screen in WP-admin to invite BLKRM team members (site admins only; more roles later); "Choose your view: Client / BLKRM" read-only preview for staff | Staff run projects without leaving the portal |
-| **3b. PDF exports** (0.6.1, in progress) | Download Scope + Brief, Timeline or both as a branded PDF in the proposal style: project details, Gantt timeline, milestones + to-dos table. Sample proposals received; Proxima Nova OTFs come from the design system | Clients share project docs with their stakeholders |
+| **3b. PDF exports** (0.6.1, done) | Download Scope + Brief, Timeline or both as a branded PDF in the proposal style: project overview cover, scope + brief with approval status, Gantt timeline, milestones + to-dos table. Proxima Nova embedded from the design system's OTFs | Clients share project docs with their stakeholders |
 | **4. Files + Feedback** | Folders, Brand Library, versions, previews, pinned comments, revision rounds, proof approvals (same history as the Scope + Brief gate, built in Phase 1) | Full asset + revision workflow |
 | **5. Hardening + Polish** | 2FA, audit viewer, notifications, Elementor widget | Production-ready |
 

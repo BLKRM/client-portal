@@ -125,3 +125,17 @@ if ( ! function_exists( 'esc_url_raw' ) ) {
 		return preg_match( '~^https?://[^\s<>"]+$~i', (string) $url ) ? (string) $url : '';
 	}
 }
+if ( ! defined( 'BLKRM_PORTAL_DIR' ) ) {
+	define( 'BLKRM_PORTAL_DIR', dirname( __DIR__ ) . '/' );
+}
+if ( ! function_exists( 'wp_strip_all_tags' ) ) {
+	function wp_strip_all_tags( $s ) {
+		return trim( strip_tags( preg_replace( '@<(script|style)[^>]*?>.*?</\\1>@si', '', (string) $s ) ) );
+	}
+}
+if ( ! function_exists( 'remove_accents' ) ) {
+	function remove_accents( $s ) {
+		$t = iconv( 'UTF-8', 'ASCII//TRANSLIT//IGNORE', (string) $s );
+		return false === $t ? (string) $s : $t;
+	}
+}

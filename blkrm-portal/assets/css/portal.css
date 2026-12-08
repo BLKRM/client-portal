@@ -805,3 +805,27 @@ fieldset.field { margin: 0; padding: 0; border: 0; min-width: 0; }
 	.viewpick__label { display: none; }
 	.preview-bar { padding: 10px 16px; }
 }
+
+/* Download PDF picker (project header). */
+.pdfpick { position: relative; }
+.pdfpick > summary { list-style: none; gap: 8px; }
+.pdfpick > summary::-webkit-details-marker { display: none; }
+.pdfpick[open] > summary { background: var(--chip); }
+.pdfpick__menu {
+	position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; width: 300px; max-width: calc(100vw - 32px);
+	display: flex; flex-direction: column; gap: 16px; padding: 18px;
+	background: var(--panel); border: 1px solid var(--line-2); box-shadow: var(--shadow);
+}
+.pdfpick__menu fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.pdfpick__menu legend { padding: 0; margin-bottom: 4px; }
+.pdfpick__opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); cursor: pointer; }
+.pdfpick__opt:has(input:checked) { border-color: #FDC651; box-shadow: inset 3px 0 0 #FDC651; }
+.pdfpick__opt input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: #FDC651; flex: none; }
+.pdfpick__opt > span { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.pdf-link { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+@media (max-width: 720px) {
+	/* Anchor to the header row so the menu never runs off-screen. */
+	.head-side { position: relative; }
+	.pdfpick { position: static; }
+	.pdfpick__menu { right: auto; left: 0; }
+}
