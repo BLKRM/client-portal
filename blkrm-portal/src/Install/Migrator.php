@@ -35,6 +35,7 @@ final class Migrator {
 			6 => array( __CLASS__, 'migrate_6' ),
 			7 => array( __CLASS__, 'migrate_7' ),
 			8 => array( __CLASS__, 'migrate_8' ),
+			9 => array( __CLASS__, 'migrate_9' ),
 		);
 	}
 
@@ -132,6 +133,15 @@ final class Migrator {
 	 * and uploads can belong to a request or a resource instead of a project.
 	 */
 	public static function migrate_8() {
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		dbDelta( Schema::v1() );
+	}
+
+	/**
+	 * 0.7.1: Feedback. Pinned comments on file versions, and proof
+	 * approvals (kind 'proof') that point at a file version and a round.
+	 */
+	public static function migrate_9() {
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		dbDelta( Schema::v1() );
 	}

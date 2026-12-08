@@ -149,6 +149,7 @@ if ( empty( $GLOBALS['blkrm_viewer_printed'] ) ) :
 				<span class="eyebrow" data-blkrm-viewer-meta></span>
 				<h2 class="title" id="viewer-title" data-blkrm-viewer-name></h2>
 			</div>
+			<a class="btn btn--ghost btn--sm" href="#" data-blkrm-viewer-review hidden><?php echo Pages::icon( 'pin', 15 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php esc_html_e( 'Comment', 'blkrm-portal' ); ?></a>
 			<button type="button" class="btn btn--accent btn--sm" data-blkrm-viewer-download><?php echo Pages::icon( 'down', 15 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php esc_html_e( 'Download', 'blkrm-portal' ); ?></button>
 			<button type="button" class="icon-btn" data-blkrm-viewer-close aria-label="<?php esc_attr_e( 'Close', 'blkrm-portal' ); ?>"><?php echo Pages::icon( 'close', 18 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></button>
 		</div>

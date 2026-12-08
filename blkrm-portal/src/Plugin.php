@@ -11,6 +11,7 @@ use BLKRM\Portal\Admin\AdminMenu;
 use BLKRM\Portal\Auth\Roles;
 use BLKRM\Portal\Install\Migrator;
 use BLKRM\Portal\Portal\Router;
+use BLKRM\Portal\Rest\FeedbackEndpoints;
 use BLKRM\Portal\Rest\FileEndpoints;
 use BLKRM\Portal\Rest\PreferenceEndpoints;
 use BLKRM\Portal\Rest\ProjectEndpoints;
@@ -73,6 +74,7 @@ final class Plugin {
 		( new Router() )->register();
 		( new UploadEndpoints() )->register();
 		( new FileEndpoints() )->register();
+		( new FeedbackEndpoints() )->register();
 		( new PreferenceEndpoints() )->register();
 		\BLKRM\Portal\Auth\Preview::register();
 		( new ProjectEndpoints() )->register();

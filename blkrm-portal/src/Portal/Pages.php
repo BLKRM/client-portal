@@ -12,6 +12,7 @@ use BLKRM\Portal\Auth\Access;
 use BLKRM\Portal\Auth\Preview;
 use BLKRM\Portal\Data\Approvals;
 use BLKRM\Portal\Data\Calendar;
+use BLKRM\Portal\Data\Comments;
 use BLKRM\Portal\Data\Files;
 use BLKRM\Portal\Data\Milestones;
 use BLKRM\Portal\Data\Phases;
@@ -21,6 +22,7 @@ use BLKRM\Portal\Data\Projects;
 use BLKRM\Portal\Data\Requests;
 use BLKRM\Portal\Data\Resources;
 use BLKRM\Portal\Data\Todos;
+use BLKRM\Portal\Files\DownloadService;
 use BLKRM\Portal\Pdf\ProjectReport;
 use BLKRM\Portal\Rest\PreferenceEndpoints;
 
@@ -92,7 +94,8 @@ final class Pages {
 				$ctx['phases']      = Phases::for_project( $pid );
 				$ctx['milestones']  = Milestones::for_project( $pid );
 				$ctx['approvals']   = Approvals::current( $pid );
-				$ctx['history']     = Approvals::history( $pid );
+				$ctx['history']     = Approvals::history( $pid, true );
+				$ctx['proofs']      = self::proof_list( $ctx['files'], $pid, $is_staff );
 				$ctx['can_approve'] = Access::can_approve( $user_id, $pid );
 				$ctx['members']     = Orgs::members( (int) $project->org_id );
 				$ctx['activity']    = self::visible_events( AuditLog::for_project( $pid, array_keys( self::activity_labels( $is_staff ) ), 80 ), $is_staff, 40 );
@@ -104,6 +107,14 @@ final class Pages {
 				$ctx['lead']        = $lead ? $lead->display_name : '';
 				$template           = 'project';
 				$ctx['route']       = 'projects';
+				break;
+
+			case 'review':
+				$ctx = $this->review( $ctx, (int) $arg );
+				if ( ! $ctx ) {
+					return;
+				}
+				$template = 'review';
 				break;
 
 			case 'project_pdf':
@@ -432,7 +443,7 @@ final class Pages {
 		Assets::print_document_start( $ctx['title'], $ctx['theme'], 'blkrm-app' );
 		$page_template = BLKRM_PORTAL_DIR . 'templates/pages/' . $template . '.php';
 		include BLKRM_PORTAL_DIR . 'templates/shell.php';
-		Assets::print_document_end( true );
+		Assets::print_document_end( true, isset( $ctx['scripts'] ) ? (array) $ctx['scripts'] : array() );
 	}
 
 	/**
@@ -460,6 +471,114 @@ final class Pages {
 			'files'     => array( 'label' => __( 'Files', 'blkrm-portal' ), 'url' => Router::url( 'files' ), 'icon' => 'folder' ),
 			'resources' => array( 'label' => __( 'Resources', 'blkrm-portal' ), 'url' => Router::url( 'resources' ), 'icon' => 'book' ),
 		);
+	}
+
+	/**
+	 * Review page context: one project file with its versions, proof
+	 * rounds and pinned comments (loaded by the page script).
+	 *
+	 * @param array $ctx     Context.
+	 * @param int   $file_id File.
+	 * @return array|null Null when a 404 was already sent.
+	 */
+	private function review( array $ctx, $file_id ) {
+		$user_id = get_current_user_id();
+		$file    = Files::get( $file_id );
+		$project = $file && ! $file->deleted_at && (int) $file->project_id ? Projects::get( (int) $file->project_id ) : null;
+		if ( $project && $ctx['preview'] && ! Access::can_view_project( $user_id, (int) $project->id ) ) {
+			Preview::set( $user_id, (int) $project->org_id );
+			wp_safe_redirect( Router::url( 'review/' . (int) $file->id ) );
+			exit;
+		}
+		if ( ! $project || ! Access::can_view_project( $user_id, (int) $project->id ) ) {
+			$this->not_found( $ctx );
+			return null;
+		}
+		$versions = Files::versions( (int) $file->id );
+		$by_id    = array();
+		foreach ( $versions as $v ) {
+			$by_id[ (int) $v->id ] = $v;
+		}
+		$want    = isset( $_GET['v'] ) ? absint( $_GET['v'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$version = $by_id[ $want ] ?? ( $by_id[ (int) $file->current_version_id ] ?? reset( $versions ) );
+		if ( ! $version ) {
+			$this->not_found( $ctx );
+			return null;
+		}
+		$rounds     = Approvals::rounds( (int) $file->id );
+		$by_version = array();
+		foreach ( $rounds as $r ) {
+			$by_version[ (int) $r->version_id ] = $r; // Latest round wins.
+		}
+		$last  = $rounds ? end( $rounds ) : null;
+		$kind  = Files::preview_kind( $version->mime, $file->name );
+		$links = new DownloadService();
+		$view  = in_array( $kind, array( 'image', 'pdf' ), true ) ? $links->link( $user_id, (int) $file->id, (int) $version->id, true, 2 * HOUR_IN_SECONDS ) : null;
+
+		$ctx['title']      = $file->name;
+		$ctx['route']      = 'projects';
+		$ctx['scripts']    = array( 'review.js' );
+		$ctx['project']    = $project;
+		$ctx['file']       = $file;
+		$ctx['versions']   = $versions;
+		$ctx['version']    = $version;
+		$ctx['kind']       = $kind;
+		$ctx['view_url']   = is_array( $view ) ? $view['url'] : '';
+		$ctx['rounds']     = $rounds;
+		$ctx['round']      = $by_version[ (int) $version->id ] ?? null;
+		$ctx['by_version'] = $by_version;
+		$ctx['last_round'] = $last;
+		$ctx['counts']     = Comments::version_counts( (int) $file->id );
+		$ctx['can_approve'] = Access::can_approve( $user_id, (int) $project->id );
+		$ctx['can_send']   = $ctx['is_staff'] && in_array( $kind, array( 'image', 'pdf' ), true )
+			&& ( ! $last || ( Approvals::IN_REVIEW !== $last->status && (int) $last->version_id !== (int) $version->id ) );
+		return $ctx;
+	}
+
+	/**
+	 * Files for a project's Feedback tab: images and PDFs, with their latest
+	 * proof round and open comment count. Clients see only files that are
+	 * (or were) up for review or have comments; staff see every candidate.
+	 *
+	 * @param object[] $files      Project files.
+	 * @param int      $project_id Project.
+	 * @param bool     $is_staff   Viewer is staff.
+	 * @return array<int, array{file: object, round: object|null, open: int, total: int}>
+	 */
+	public static function proof_list( array $files, $project_id, $is_staff ) {
+		$rounds = Approvals::latest_rounds( $project_id );
+		$counts = Comments::file_counts( $project_id );
+		$out    = array();
+		foreach ( $files as $f ) {
+			if ( ! in_array( Files::preview_kind( $f->mime, $f->name ), array( 'image', 'pdf' ), true ) ) {
+				continue;
+			}
+			$round = $rounds[ (int) $f->id ] ?? null;
+			$c     = $counts[ (int) $f->id ] ?? array( 'open' => 0, 'total' => 0 );
+			if ( ! $is_staff && ! $round && ! $c['total'] ) {
+				continue;
+			}
+			$out[] = array(
+				'file'  => $f,
+				'round' => $round,
+				'open'  => $c['open'],
+				'total' => $c['total'],
+			);
+		}
+		// Waiting first, then anything with a round or comments, then the rest; newest first within each.
+		usort(
+			$out,
+			static function ( $a, $b ) {
+				$rank = static function ( $x ) {
+					if ( $x['round'] && Approvals::IN_REVIEW === $x['round']->status ) {
+						return 0;
+					}
+					return ( $x['round'] || $x['total'] ) ? 1 : 2;
+				};
+				return array( $rank( $a ), $b['file']->updated_at ) <=> array( $rank( $b ), $a['file']->updated_at );
+			}
+		);
+		return $out;
 	}
 
 	/**
@@ -492,6 +611,12 @@ final class Pages {
 			'file_renamed'               => __( 'renamed a file to %s', 'blkrm-portal' ),
 			'file_moved'                 => __( 'moved %s', 'blkrm-portal' ),
 			'file_restored'              => __( 'went back to an earlier version of %s', 'blkrm-portal' ),
+			'proof_requested'            => __( 'sent %s for review', 'blkrm-portal' ),
+			'proof_approved'             => __( 'approved %s', 'blkrm-portal' ),
+			'proof_changes_requested'    => __( 'requested changes to %s', 'blkrm-portal' ),
+			'comment_added'              => __( 'commented on %s', 'blkrm-portal' ),
+			'comment_replied'            => __( 'replied to a comment on %s', 'blkrm-portal' ),
+			'comment_resolved'           => __( 'resolved a comment on %s', 'blkrm-portal' ),
 			'request_submitted'          => __( 'sent the request “%s”', 'blkrm-portal' ),
 			'request_resubmitted'        => __( 'updated the request “%s”', 'blkrm-portal' ),
 			'request_changes'            => __( 'asked for changes to the request “%s”', 'blkrm-portal' ),
@@ -505,6 +630,8 @@ final class Pages {
 			$labels['todo_hidden']     = __( 'hid “%s” from the client', 'blkrm-portal' );
 			$labels['resource_opened'] = __( 'opened the resource “%s”', 'blkrm-portal' );
 			$labels['project_pdf_downloaded'] = __( 'downloaded the %s PDF', 'blkrm-portal' );
+			$labels['comment_reopened']       = __( 'reopened a comment on %s', 'blkrm-portal' );
+			$labels['comment_deleted']        = __( 'deleted a comment on %s', 'blkrm-portal' );
 		}
 		return $labels;
 	}
@@ -526,6 +653,12 @@ final class Pages {
 			$arg = Projects::stages()[ $details['to'] ?? '' ] ?? '';
 		} elseif ( 0 === strpos( $event->action, 'approval_' ) ) {
 			$arg = strtolower( Approvals::gate_kinds()[ $details['kind'] ?? '' ] ?? '' );
+			if ( ! empty( $details['on_behalf'] ) ) {
+				$label .= ' ' . __( '(on the client’s behalf)', 'blkrm-portal' );
+			}
+		} elseif ( 0 === strpos( $event->action, 'proof_' ) ) {
+			/* translators: 1: file name, 2: round number */
+			$arg = sprintf( __( '%1$s (R%2$d)', 'blkrm-portal' ), (string) ( $details['name'] ?? '' ), (int) ( $details['round'] ?? 0 ) );
 			if ( ! empty( $details['on_behalf'] ) ) {
 				$label .= ' ' . __( '(on the client’s behalf)', 'blkrm-portal' );
 			}
@@ -583,6 +716,8 @@ final class Pages {
 			'next'    => '<path d="m9 6 6 6-6 6"/>',
 			'close'   => '<path d="M6 6l12 12M18 6 6 18"/>',
 			'eye'     => '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+			'pin'     => '<path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12Z"/><circle cx="12" cy="9" r="2.5"/>',
+			'chat'    => '<path d="M4 4h16v12H9l-5 4z"/>',
 			'info'    => '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
 			'twinkle' => '<path fill="currentColor" stroke="none" d="M12 1C12.6 7.6 16.4 11.4 23 12 16.4 12.6 12.6 16.4 12 23 11.4 16.4 7.6 12.6 1 12 7.6 11.4 11.4 7.6 12 1Z"/>',
 		);

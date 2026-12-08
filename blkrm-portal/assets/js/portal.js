@@ -83,7 +83,8 @@
 		var btn = e.target.closest('[data-blkrm-download]');
 		if (!btn) { return; }
 		btn.disabled = true;
-		api('POST', 'files/' + btn.getAttribute('data-blkrm-download') + '/download-link', {})
+		var dlBody = btn.hasAttribute('data-version') ? { version_id: parseInt(btn.getAttribute('data-version'), 10) } : {};
+		api('POST', 'files/' + btn.getAttribute('data-blkrm-download') + '/download-link', dlBody)
 			.then(function (res) { window.location.assign(res.url); })
 			.catch(function (err) { window.alert(err.message); })
 			.then(function () { setTimeout(function () { btn.disabled = false; }, 1500); });
@@ -498,6 +499,11 @@
 		function render() {
 			dlg.querySelector('[data-blkrm-viewer-name]').textContent = file.name;
 			dlg.querySelector('[data-blkrm-viewer-meta]').textContent = [file.folder, 'v' + file.version, file.size_human].filter(Boolean).join(' · ');
+			var rev = dlg.querySelector('[data-blkrm-viewer-review]');
+			if (rev) {
+				rev.hidden = !file.review_url;
+				rev.href = file.review_url || '#';
+			}
 			list.textContent = '';
 			file.versions.forEach(function (v) {
 				var li = el('li', 'version' + (v.current ? ' is-current' : ''));
@@ -622,6 +628,9 @@
 		clearTimeout(toastTimer);
 		toastTimer = setTimeout(function () { el.hidden = true; }, isError ? 7000 : 3500);
 	}
+
+	// Shared with page scripts (review.js).
+	window.BLKRM_UI = { api: api, toast: toast };
 
 	function stageName(key) { return (cfg.stages && cfg.stages[key]) || key; }
 
@@ -942,7 +951,7 @@
 			e.preventDefault();
 			var decision = (e.submitter && e.submitter.value) || 'approved';
 			var note = form.querySelector('textarea').value.trim();
-			if (decision === 'changes_requested' && !note) { toast(t.needNote || 'Tell us what to change.', true); return; }
+			if (decision === 'changes_requested' && !note && !form.hasAttribute('data-note-optional')) { toast(t.needNote || 'Tell us what to change.', true); return; }
 			busy(form, true);
 			api('POST', 'approvals/' + form.getAttribute('data-blkrm-decide'), { decision: decision, note: note })
 				.then(reload).catch(function (err) { busy(form, false); toast(err.message, true); });

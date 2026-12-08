@@ -84,6 +84,7 @@ final class Router {
 		add_rewrite_rule( "^{$s}/project/([0-9]+)/edit/?$", 'index.php?blkrm_route=project_form&blkrm_arg=$matches[1]', 'top' );
 		add_rewrite_rule( "^{$s}/project/([0-9]+)/pdf/?$", 'index.php?blkrm_route=project_pdf&blkrm_arg=$matches[1]', 'top' );
 		add_rewrite_rule( "^{$s}/project/([0-9]+)/?$", 'index.php?blkrm_route=project&blkrm_arg=$matches[1]', 'top' );
+		add_rewrite_rule( "^{$s}/review/([0-9]+)/?$", 'index.php?blkrm_route=review&blkrm_arg=$matches[1]', 'top' );
 		add_rewrite_rule( "^{$s}/resource/([0-9]+)/?$", 'index.php?blkrm_route=resource&blkrm_arg=$matches[1]', 'top' );
 		add_rewrite_rule( "^{$s}/download/([A-Za-z0-9_.-]+)/?$", 'index.php?blkrm_route=download&blkrm_arg=$matches[1]', 'top' );
 	}

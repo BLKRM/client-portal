@@ -161,7 +161,7 @@ $awaiting = count( $ctx['waiting'] ) + ( $is_staff ? 0 : count( $ctx['mine'] ) )
 			<?php $a = $ctx['waiting'][0]; ?>
 			<div class="await">
 				<span class="eyebrow eyebrow--dark"><?php esc_html_e( 'Awaiting your approval', 'blkrm-portal' ); ?></span>
-				<span class="await__title"><?php echo esc_html( $kinds[ $a->kind ] ?? $a->kind ); ?><span class="dot">.</span></span>
+				<span class="await__title"><?php echo esc_html( Approvals::label( $a ) ); ?><span class="dot">.</span></span>
 				<span class="await__text">
 					<?php
 					echo esc_html(
@@ -174,11 +174,11 @@ $awaiting = count( $ctx['waiting'] ) + ( $is_staff ? 0 : count( $ctx['mine'] ) )
 					);
 					?>
 				</span>
-				<a class="btn btn--accent" href="<?php echo esc_url( Router::url( 'project/' . (int) $a->project_id ) . '#approve-' . $a->kind ); ?>"><?php esc_html_e( 'Review', 'blkrm-portal' ); ?></a>
+				<a class="btn btn--accent" href="<?php echo esc_url( Router::url( Approvals::path( $a ) ) . ( Approvals::PROOF === $a->kind ? '' : '#approve-' . $a->kind ) ); ?>"><?php esc_html_e( 'Review', 'blkrm-portal' ); ?></a>
 				<?php if ( count( $ctx['waiting'] ) > 1 ) : ?>
 					<ul class="await__more">
 						<?php foreach ( array_slice( $ctx['waiting'], 1 ) as $w ) : ?>
-							<li><a href="<?php echo esc_url( Router::url( 'project/' . (int) $w->project_id ) . '#approve-' . $w->kind ); ?>"><?php echo esc_html( ( $kinds[ $w->kind ] ?? $w->kind ) . ' · ' . $w->project->name ); ?> →</a></li>
+							<li><a href="<?php echo esc_url( Router::url( Approvals::path( $w ) ) . ( Approvals::PROOF === $w->kind ? '' : '#approve-' . $w->kind ) ); ?>"><?php echo esc_html( Approvals::label( $w ) . ' · ' . $w->project->name ); ?> →</a></li>
 						<?php endforeach; ?>
 					</ul>
 				<?php endif; ?>
@@ -189,7 +189,7 @@ $awaiting = count( $ctx['waiting'] ) + ( $is_staff ? 0 : count( $ctx['mine'] ) )
 				<ul class="list">
 					<?php foreach ( $ctx['waiting'] as $w ) : ?>
 						<li class="list__row list__row--stack">
-							<a class="list__title" href="<?php echo esc_url( Router::url( 'project/' . (int) $w->project_id ) . '#overview' ); ?>"><?php echo esc_html( $kinds[ $w->kind ] ?? $w->kind ); ?> · <?php echo esc_html( $w->project->name ); ?></a>
+							<a class="list__title" href="<?php echo esc_url( Router::url( Approvals::path( $w ) ) . ( Approvals::PROOF === $w->kind ? '' : '#overview' ) ); ?>"><?php echo esc_html( Approvals::label( $w ) ); ?> · <?php echo esc_html( $w->project->name ); ?></a>
 							<span class="muted small"><?php echo esc_html( $w->project->org_name . ' · ' . sprintf( /* translators: %s: date */ __( 'sent %s', 'blkrm-portal' ), mysql2date( 'M j', get_date_from_gmt( $w->requested_at ) ) ) ); ?></span>
 						</li>
 					<?php endforeach; ?>

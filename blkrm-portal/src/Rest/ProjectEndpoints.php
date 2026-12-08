@@ -346,21 +346,34 @@ final class ProjectEndpoints extends Controller {
 		if ( ! Access::can_approve( $user_id, (int) $approval->project_id ) ) {
 			return new \WP_Error( 'blkrm_forbidden', __( 'You can\'t approve this.', 'blkrm-portal' ), array( 'status' => 403 ) );
 		}
+		$proof = Approvals::PROOF === $approval->kind;
+		if ( $proof ) {
+			$file = \BLKRM\Portal\Data\Files::get( (int) $approval->file_id );
+			if ( ! $file || $file->deleted_at ) {
+				return new \WP_Error( 'blkrm_not_found', __( 'This proof’s file was deleted.', 'blkrm-portal' ), array( 'status' => 404 ) );
+			}
+		}
 		$on_behalf = Access::is_staff( $user_id );
 		$ok        = Approvals::decide( $approval, (string) $request['decision'], (string) $request['note'], $user_id, $on_behalf );
 		if ( is_wp_error( $ok ) ) {
 			return $this->respond( $ok );
 		}
 		$project = Projects::get( (int) $approval->project_id );
+		$details = array(
+			'kind'      => $approval->kind,
+			'on_behalf' => $on_behalf,
+		);
+		if ( $proof ) {
+			$details['name']    = (string) $file->name;
+			$details['file_id'] = (int) $file->id;
+			$details['round']   = (int) $approval->round;
+		}
 		$this->audit(
-			Approvals::APPROVED === $request['decision'] ? 'approval_approved' : 'approval_changes_requested',
+			( $proof ? 'proof_' : 'approval_' ) . ( Approvals::APPROVED === $request['decision'] ? 'approved' : 'changes_requested' ),
 			$project,
 			'approval',
 			(int) $approval->id,
-			array(
-				'kind'      => $approval->kind,
-				'on_behalf' => $on_behalf,
-			)
+			$details
 		);
 		return $this->respond( array( 'status' => (string) $request['decision'] ) );
 	}

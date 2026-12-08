@@ -121,6 +121,8 @@ final class FileEndpoints extends Controller {
 			'size_human' => size_format( (int) $f->size, 1 ),
 			'updated'    => mysql2date( 'c', $f->updated_at . ' UTC' ),
 			'uploader'   => isset( $f->uploader_name ) ? (string) $f->uploader_name : '',
+			// Images and PDFs in a project open on the review page for pinned comments.
+			'review_url' => (int) $f->project_id && in_array( Files::preview_kind( $f->mime ?? '', $f->name ), array( 'image', 'pdf' ), true ) ? \BLKRM\Portal\Portal\Router::url( 'review/' . (int) $f->id ) : '',
 		);
 	}
 

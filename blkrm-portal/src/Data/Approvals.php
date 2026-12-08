@@ -23,6 +23,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Approvals {
 
+	const PROOF     = 'proof';
 	const IN_REVIEW = 'in_review';
 	const APPROVED  = 'approved';
 	const CHANGES   = 'changes_requested';
@@ -68,15 +69,17 @@ final class Approvals {
 	/**
 	 * Full history for a project, newest first, with names.
 	 *
-	 * @param int $project_id Project ID.
+	 * @param int  $project_id Project ID.
+	 * @param bool $gate_only  Only Scope + Brief rows (no proofs).
 	 * @return object[]
 	 */
-	public static function history( $project_id ) {
+	public static function history( $project_id, $gate_only = false ) {
 		global $wpdb;
-		$t = Schema::table( 'approvals' );
+		$t    = Schema::table( 'approvals' );
+		$kind = $gate_only ? " AND a.kind <> '" . self::PROOF . "'" : '';
 		return (array) $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->prepare(
-				"SELECT a.*, r.display_name AS requested_name, d.display_name AS decided_name FROM {$t} a LEFT JOIN {$wpdb->users} r ON r.ID = a.requested_by LEFT JOIN {$wpdb->users} d ON d.ID = a.decided_by WHERE a.project_id = %d ORDER BY a.id DESC", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				"SELECT a.*, r.display_name AS requested_name, d.display_name AS decided_name FROM {$t} a LEFT JOIN {$wpdb->users} r ON r.ID = a.requested_by LEFT JOIN {$wpdb->users} d ON d.ID = a.decided_by WHERE a.project_id = %d{$kind} ORDER BY a.id DESC", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				$project_id
 			)
 		);
@@ -127,7 +130,7 @@ final class Approvals {
 		$t   = Schema::table( 'approvals' );
 		$out = array();
 		// Only the latest row per project + kind counts.
-		$rows = $wpdb->get_col( "SELECT a.project_id FROM {$t} a JOIN (SELECT MAX(id) AS id FROM {$t} WHERE project_id IN (" . implode( ',', $ids ) . ") GROUP BY project_id, kind) l ON l.id = a.id WHERE a.status = '" . self::IN_REVIEW . "'" ); // phpcs:ignore
+		$rows = $wpdb->get_col( "SELECT a.project_id FROM {$t} a JOIN (SELECT MAX(id) AS id FROM {$t} WHERE project_id IN (" . implode( ',', $ids ) . ") GROUP BY project_id, kind, file_id) l ON l.id = a.id WHERE a.status = '" . self::IN_REVIEW . "'" ); // phpcs:ignore
 		foreach ( (array) $rows as $pid ) {
 			$out[ (int) $pid ] = true;
 		}
@@ -148,7 +151,9 @@ final class Approvals {
 			return array();
 		}
 		$t = Schema::table( 'approvals' );
-		return (array) $wpdb->get_results( "SELECT a.* FROM {$t} a JOIN (SELECT MAX(id) AS id FROM {$t} WHERE project_id IN (" . implode( ',', $ids ) . ") GROUP BY project_id, kind) l ON l.id = a.id WHERE a.status = '" . self::IN_REVIEW . "' ORDER BY a.requested_at ASC" ); // phpcs:ignore
+		$f = Schema::table( 'files' );
+		// A proof whose file was deleted no longer waits on anyone.
+		return (array) $wpdb->get_results( "SELECT a.*, f.name AS file_name FROM {$t} a JOIN (SELECT MAX(id) AS id FROM {$t} WHERE project_id IN (" . implode( ',', $ids ) . ") GROUP BY project_id, kind, file_id) l ON l.id = a.id LEFT JOIN {$f} f ON f.id = a.file_id WHERE a.status = '" . self::IN_REVIEW . "' AND (a.file_id = 0 OR f.deleted_at IS NULL) ORDER BY a.requested_at ASC" ); // phpcs:ignore
 	}
 
 	/**
@@ -212,7 +217,14 @@ final class Approvals {
 		}
 		$note = trim( sanitize_textarea_field( (string) $note ) );
 		if ( self::CHANGES === $decision && '' === $note ) {
-			return new \WP_Error( 'blkrm_approval_note', __( 'Tell us what to change.', 'blkrm-portal' ), array( 'status' => 400 ) );
+			// On a proof, open pinned comments say what to change.
+			if ( self::PROOF !== $approval->kind || ! Comments::open_count( (int) $approval->file_id, (int) $approval->version_id ) ) {
+				return new \WP_Error(
+					'blkrm_approval_note',
+					self::PROOF === $approval->kind ? __( 'Pin a comment or tell us what to change.', 'blkrm-portal' ) : __( 'Tell us what to change.', 'blkrm-portal' ),
+					array( 'status' => 400 )
+				);
+			}
 		}
 		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			Schema::table( 'approvals' ),
@@ -229,5 +241,114 @@ final class Approvals {
 			)
 		);
 		return true;
+	}
+
+	/**
+	 * Proof rounds of one file, oldest first (R1, R2…), with names.
+	 *
+	 * @param int $file_id File.
+	 * @return object[]
+	 */
+	public static function rounds( $file_id ) {
+		global $wpdb;
+		$t = Schema::table( 'approvals' );
+		return (array) $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare(
+				"SELECT a.*, r.display_name AS requested_name, d.display_name AS decided_name FROM {$t} a LEFT JOIN {$wpdb->users} r ON r.ID = a.requested_by LEFT JOIN {$wpdb->users} d ON d.ID = a.decided_by WHERE a.kind = %s AND a.file_id = %d ORDER BY a.round ASC, a.id ASC", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				self::PROOF,
+				$file_id
+			)
+		);
+	}
+
+	/**
+	 * Latest proof round per file in a project.
+	 *
+	 * @param int $project_id Project.
+	 * @return array<int, object> file_id => latest round.
+	 */
+	public static function latest_rounds( $project_id ) {
+		global $wpdb;
+		$t   = Schema::table( 'approvals' );
+		$out = array();
+		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$t} WHERE project_id = %d AND kind = %s ORDER BY id ASC", $project_id, self::PROOF ) ); // phpcs:ignore
+		foreach ( $rows as $r ) {
+			$out[ (int) $r->file_id ] = $r;
+		}
+		return $out;
+	}
+
+	/**
+	 * Send a file version to the client as the next proof round.
+	 *
+	 * Rules: the file belongs to a project; nothing is already waiting on
+	 * this file; and each round shows a different version from the round
+	 * before it (upload the revision first).
+	 *
+	 * @param object $file       File.
+	 * @param int    $version_id Version to send.
+	 * @param int    $user_id    Staff user.
+	 * @return int|\WP_Error New approval ID.
+	 */
+	public static function request_proof( $file, $version_id, $user_id ) {
+		global $wpdb;
+		if ( ! (int) $file->project_id ) {
+			return new \WP_Error( 'blkrm_proof_project', __( 'Only project files can be sent as proofs.', 'blkrm-portal' ), array( 'status' => 400 ) );
+		}
+		$version = Files::version( (int) $version_id );
+		if ( ! $version || (int) $version->file_id !== (int) $file->id ) {
+			return new \WP_Error( 'blkrm_not_found', __( 'File version not found.', 'blkrm-portal' ), array( 'status' => 404 ) );
+		}
+		$rounds = self::rounds( (int) $file->id );
+		$last   = $rounds ? end( $rounds ) : null;
+		if ( $last && self::IN_REVIEW === $last->status ) {
+			return new \WP_Error( 'blkrm_approval_open', __( 'This proof is already waiting for the client.', 'blkrm-portal' ), array( 'status' => 409 ) );
+		}
+		if ( $last && (int) $last->version_id === (int) $version->id ) {
+			return new \WP_Error( 'blkrm_proof_same', __( 'This version was already reviewed. Upload the revision as a new version first.', 'blkrm-portal' ), array( 'status' => 409 ) );
+		}
+		$ok = $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			Schema::table( 'approvals' ),
+			array(
+				'project_id'   => (int) $file->project_id,
+				'kind'         => self::PROOF,
+				'status'       => self::IN_REVIEW,
+				'snapshot'     => (string) $file->name,
+				'requested_by' => (int) $user_id,
+				'requested_at' => gmdate( 'Y-m-d H:i:s' ),
+				'file_id'      => (int) $file->id,
+				'version_id'   => (int) $version->id,
+				'round'        => $last ? (int) $last->round + 1 : 1,
+			)
+		);
+		return $ok ? (int) $wpdb->insert_id : new \WP_Error( 'blkrm_db', __( 'Could not send the proof.', 'blkrm-portal' ) );
+	}
+
+	/**
+	 * Human label for any approval row ("Scope of work", "Proof R2 · logo.pdf").
+	 *
+	 * @param object $row Approval.
+	 * @return string
+	 */
+	public static function label( $row ) {
+		if ( self::PROOF === $row->kind ) {
+			$name = isset( $row->file_name ) && $row->file_name ? $row->file_name : (string) $row->snapshot;
+			/* translators: 1: round number, 2: file name */
+			return sprintf( __( 'Proof R%1$d · %2$s', 'blkrm-portal' ), (int) $row->round, $name );
+		}
+		return self::gate_kinds()[ $row->kind ] ?? (string) $row->kind;
+	}
+
+	/**
+	 * Portal path where an approval is reviewed.
+	 *
+	 * @param object $row Approval.
+	 * @return string Path for Router::url().
+	 */
+	public static function path( $row ) {
+		if ( self::PROOF === $row->kind ) {
+			return 'review/' . (int) $row->file_id;
+		}
+		return 'project/' . (int) $row->project_id;
 	}
 }

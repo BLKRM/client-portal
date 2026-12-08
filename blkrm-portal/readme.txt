@@ -4,7 +4,7 @@ Tags: client portal, project management, file sharing, approvals
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.7.0
+Stable tag: 0.7.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,6 +33,14 @@ Forked from WP Agency Hub by Seth Shoultes (GPL-2.0-or-later).
 4. Add clients, people and projects.
 
 == Changelog ==
+
+= 0.7.1 =
+* Feedback tab on every project: lists the project's images and PDFs with their latest round (R1, R2…), its status and the number of open comments. Clients see the files that were sent for review or have comments.
+* Review page (Open on the Feedback tab, or Comment in the file viewer): the proof on the left (an image, or every page of a PDF), comments on the right. Click anywhere on the proof to drop a numbered pin and write what should change; comments can also be general. Reply in a thread, resolve and reopen threads (BLKRM or whoever started the thread), delete your own comments. Click a pin to jump to its thread and back.
+* Each version keeps its own comments; switch versions from the menu at the top.
+* Proof rounds: staff send a version for review as the next round. The client approves it or requests changes; open pinned comments count as the change request, so a note is optional. Staff can record a decision on the client's behalf. The next round needs a new version, and every round stays in the history with who sent and decided it.
+* Proofs waiting on the client show on Home (Awaiting your approval, calendar) with a link to the review page. Comments, rounds and decisions appear in the project activity.
+* PDF pages are drawn by pdf.js 4.10 (Apache 2.0), bundled with the plugin and loaded only on the review page.
 
 = 0.7.0 =
 * Brand Library: each client has a shared shelf for logos, brand guidelines, fonts and photos, under Files. The client's team and BLKRM can both add to it, and it's linked from every project's Files tab. Staff pick a client on the Files page to see theirs.

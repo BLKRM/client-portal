@@ -33,7 +33,7 @@ final class Schema {
 	public static function tables() {
 		return array_map(
 			array( __CLASS__, 'table' ),
-			array( 'orgs', 'org_members', 'projects', 'milestones', 'files', 'file_versions', 'uploads', 'audit_log', 'phases', 'approvals', 'todos', 'requests', 'request_notes', 'resources' )
+			array( 'orgs', 'org_members', 'projects', 'milestones', 'files', 'file_versions', 'uploads', 'audit_log', 'phases', 'approvals', 'todos', 'requests', 'request_notes', 'resources', 'comments' )
 		);
 	}
 
@@ -60,6 +60,7 @@ final class Schema {
 		$requests    = self::table( 'requests' );
 		$req_notes   = self::table( 'request_notes' );
 		$resources   = self::table( 'resources' );
+		$comments    = self::table( 'comments' );
 
 		return "CREATE TABLE {$orgs} (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -212,8 +213,12 @@ CREATE TABLE {$approvals} (
   decided_at datetime DEFAULT NULL,
   on_behalf tinyint(1) NOT NULL DEFAULT 0,
   note text NULL,
+  file_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  version_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  round smallint(5) unsigned NOT NULL DEFAULT 0,
   PRIMARY KEY  (id),
-  KEY project_kind (project_id,kind)
+  KEY project_kind (project_id,kind),
+  KEY file_id (file_id)
 ) {$c};
 CREATE TABLE {$todos} (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -288,6 +293,26 @@ CREATE TABLE {$resources} (
   updated_at datetime NOT NULL,
   PRIMARY KEY  (id),
   KEY org_id (org_id)
+) {$c};
+CREATE TABLE {$comments} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  project_id bigint(20) unsigned NOT NULL,
+  file_id bigint(20) unsigned NOT NULL,
+  version_id bigint(20) unsigned NOT NULL,
+  parent_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  page smallint(5) unsigned NOT NULL DEFAULT 0,
+  x decimal(6,3) DEFAULT NULL,
+  y decimal(6,3) DEFAULT NULL,
+  body text NULL,
+  user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL,
+  resolved_by bigint(20) unsigned NOT NULL DEFAULT 0,
+  resolved_at datetime DEFAULT NULL,
+  deleted_at datetime DEFAULT NULL,
+  PRIMARY KEY  (id),
+  KEY file_version (file_id,version_id),
+  KEY project_id (project_id),
+  KEY parent_id (parent_id)
 ) {$c};";
 	}
 }

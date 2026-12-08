@@ -172,12 +172,13 @@ final class Calendar {
 		}
 
 		// Approvals waiting on the client sit on the day they were sent.
-		$ap   = \BLKRM\Portal\Install\Schema::table( 'approvals' );
-		$rows = $wpdb->get_results( "SELECT a.project_id, a.kind, a.requested_at FROM {$ap} a JOIN (SELECT MAX(id) AS id FROM {$ap} WHERE project_id IN ({$in}) GROUP BY project_id, kind) l ON l.id = a.id WHERE a.status = '" . Approvals::IN_REVIEW . "'" ); // phpcs:ignore
-		foreach ( (array) $rows as $r ) {
-			$date = get_date_from_gmt( $r->requested_at, 'Y-m-d' );
-			/* translators: %s: Scope of work / Creative brief */
-			$add( 'approval', $date, sprintf( __( '%s: approval', 'blkrm-portal' ), $kinds[ $r->kind ] ?? $r->kind ), (int) $r->project_id );
+		foreach ( Approvals::waiting( $ids ) as $r ) {
+			$date  = get_date_from_gmt( $r->requested_at, 'Y-m-d' );
+			$label = Approvals::PROOF === $r->kind
+				? Approvals::label( $r )
+				/* translators: %s: Scope of work / Creative brief */
+				: sprintf( __( '%s: approval', 'blkrm-portal' ), $kinds[ $r->kind ] ?? $r->kind );
+			$add( 'approval', $date, $label, (int) $r->project_id );
 		}
 
 		foreach ( Todos::query( array( 'client' => $client, 'open_only' => true ) ) as $todo ) {

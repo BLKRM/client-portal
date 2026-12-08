@@ -30,6 +30,7 @@ $statuses  = Approvals::statuses();
 $approvals = $ctx['approvals'];
 $waiting   = array_filter( $approvals, static function ( $a ) { return $a && Approvals::IN_REVIEW === $a->status; } );
 $tl        = $ctx['timeline'];
+$proof_wait = count( array_filter( $ctx['proofs'], static function ( $p ) { return $p['round'] && Approvals::IN_REVIEW === $p['round']->status; } ) );
 $open_todos = count( array_filter( $ctx['todos'], static function ( $t ) { return \BLKRM\Portal\Data\Todos::OPEN === $t->status; } ) );
 
 $tabs = array(
@@ -144,7 +145,7 @@ $decide = static function ( $a ) use ( $is_staff ) {
 <div class="tabs" data-blkrm-tabs>
 	<div class="tabs__list" role="tablist" aria-label="<?php esc_attr_e( 'Project sections', 'blkrm-portal' ); ?>">
 		<?php foreach ( $tabs as $tk => $tl_label ) : ?>
-			<a class="tabs__tab" role="tab" id="tab-<?php echo esc_attr( $tk ); ?>" href="#<?php echo esc_attr( $tk ); ?>" aria-controls="panel-<?php echo esc_attr( $tk ); ?>" aria-selected="<?php echo 'overview' === $tk ? 'true' : 'false'; ?>"<?php echo 'overview' === $tk ? '' : ' tabindex="-1"'; ?>><?php echo esc_html( $tl_label ); ?><?php echo 'files' === $tk && $ctx['files'] ? ' <span class="tabs__n">' . count( $ctx['files'] ) . '</span>' : ''; ?><?php echo 'todos' === $tk && $open_todos ? ' <span class="tabs__n">' . (int) $open_todos . '</span>' : ''; ?></a>
+			<a class="tabs__tab" role="tab" id="tab-<?php echo esc_attr( $tk ); ?>" href="#<?php echo esc_attr( $tk ); ?>" aria-controls="panel-<?php echo esc_attr( $tk ); ?>" aria-selected="<?php echo 'overview' === $tk ? 'true' : 'false'; ?>"<?php echo 'overview' === $tk ? '' : ' tabindex="-1"'; ?>><?php echo esc_html( $tl_label ); ?><?php echo 'files' === $tk && $ctx['files'] ? ' <span class="tabs__n">' . count( $ctx['files'] ) . '</span>' : ''; ?><?php echo 'todos' === $tk && $open_todos ? ' <span class="tabs__n">' . (int) $open_todos . '</span>' : ''; ?><?php echo 'feedback' === $tk && $proof_wait ? ' <span class="tabs__n tabs__n--wait">' . (int) $proof_wait . '</span>' : ''; ?></a>
 		<?php endforeach; ?>
 	</div>
 
@@ -411,9 +412,59 @@ $decide = static function ( $a ) use ( $is_staff ) {
 		<p class="small muted"><?php echo Pages::icon( 'book', 14 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php esc_html_e( 'Logos, guidelines and fonts live in the', 'blkrm-portal' ); ?> <a class="link" href="<?php echo esc_url( add_query_arg( 'org', (int) $project->org_id, Router::url( 'files' ) ) . '#library' ); ?>"><?php esc_html_e( 'Brand Library', 'blkrm-portal' ); ?></a>.</p>
 	</section>
 
-	<?php /* ---------- Feedback (Phase 4) + Messages ---------- */ ?>
-	<section class="tabs__panel" role="tabpanel" id="panel-feedback" aria-labelledby="tab-feedback">
-		<div class="panel panel--pad"><p class="muted"><?php esc_html_e( 'Proofs with pinned comments and revision rounds arrive in a later update. For now, the scope and brief approvals are under Overview.', 'blkrm-portal' ); ?></p></div>
+	<?php /* ---------- Feedback: proofs, rounds, pinned comments ---------- */ ?>
+	<section class="tabs__panel stack-sm" role="tabpanel" id="panel-feedback" aria-labelledby="tab-feedback">
+		<div class="panel">
+			<div class="panel__head">
+				<h2 class="title"><?php esc_html_e( 'Proofs + feedback', 'blkrm-portal' ); ?><span class="dot">.</span></h2>
+				<span class="muted small"><?php esc_html_e( 'Pin comments on images and PDF pages. Each round of changes is R1, R2…', 'blkrm-portal' ); ?></span>
+			</div>
+			<?php if ( ! $ctx['proofs'] ) : ?>
+				<p class="empty"><?php echo $is_staff ? esc_html__( 'Upload an image or PDF under Files, then open it here to send it to the client for review.', 'blkrm-portal' ) : esc_html__( 'Nothing to review yet. When BLKRM sends you a proof, it shows up here.', 'blkrm-portal' ); ?></p>
+			<?php else : ?>
+				<ul class="files proofs">
+					<?php
+					$pf_links = new \BLKRM\Portal\Files\DownloadService();
+					foreach ( $ctx['proofs'] as $pf ) :
+						$f     = $pf['file'];
+						$r     = $pf['round'];
+						$thumb = '';
+						if ( 'image' === \BLKRM\Portal\Data\Files::preview_kind( $f->mime, $f->name ) ) {
+							$link  = $pf_links->link( get_current_user_id(), (int) $f->id, 0, true, HOUR_IN_SECONDS );
+							$thumb = is_array( $link ) ? $link['url'] : '';
+						}
+						$wait = $r && Approvals::IN_REVIEW === $r->status;
+						$meta = array( 'v' . (int) $f->version );
+						if ( '' !== (string) $f->folder ) {
+							array_unshift( $meta, $f->folder );
+						}
+						if ( $pf['open'] ) {
+							/* translators: %d: number of open comments */
+							$meta[] = sprintf( _n( '%d open comment', '%d open comments', $pf['open'], 'blkrm-portal' ), $pf['open'] );
+						}
+						?>
+						<li class="file proof">
+							<?php if ( $thumb ) : ?>
+								<img class="file__thumb" src="<?php echo esc_url( $thumb ); ?>" alt="" loading="lazy" width="44" height="44">
+							<?php else : ?>
+								<span class="file__ext" aria-hidden="true"><?php echo esc_html( substr( strtoupper( (string) pathinfo( $f->name, PATHINFO_EXTENSION ) ), 0, 4 ) ); ?></span>
+							<?php endif; ?>
+							<span class="file__info">
+								<a class="file__name" href="<?php echo esc_url( Router::url( 'review/' . (int) $f->id ) ); ?>"><?php echo esc_html( $f->name ); ?></a>
+								<span class="muted small"><?php echo esc_html( implode( ' · ', $meta ) ); ?></span>
+							</span>
+							<?php if ( $r ) : ?>
+								<span class="round">R<?php echo (int) $r->round; ?></span>
+								<span class="status status--<?php echo esc_attr( $r->status ); ?>"><?php echo esc_html( $statuses[ $r->status ] ?? $r->status ); ?></span>
+							<?php elseif ( $is_staff ) : ?>
+								<span class="muted small nowrap"><?php esc_html_e( 'Not sent', 'blkrm-portal' ); ?></span>
+							<?php endif; ?>
+							<a class="btn btn--sm <?php echo $wait && ! $is_staff ? 'btn--accent' : 'btn--ghost'; ?>" href="<?php echo esc_url( Router::url( 'review/' . (int) $f->id ) ); ?>"><?php echo Pages::icon( 'pin', 15 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php echo $wait && ! $is_staff ? esc_html__( 'Review', 'blkrm-portal' ) : esc_html__( 'Open', 'blkrm-portal' ); ?></a>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+		</div>
 	</section>
 	<section class="tabs__panel" role="tabpanel" id="panel-messages" aria-labelledby="tab-messages">
 		<div class="panel panel--pad"><p class="muted"><?php esc_html_e( 'Project messages arrive in a later update.', 'blkrm-portal' ); ?></p></div>

@@ -62,9 +62,10 @@ final class Assets {
 	/**
 	 * Close the document, adding the portal script and its config.
 	 *
-	 * @param bool $with_app_js Whether to load portal.js.
+	 * @param bool     $with_app_js Whether to load portal.js.
+	 * @param string[] $scripts     Extra page scripts (file names under assets/js/), loaded after portal.js.
 	 */
-	public static function print_document_end( $with_app_js = false ) {
+	public static function print_document_end( $with_app_js = false, array $scripts = array() ) {
 		if ( $with_app_js ) {
 			$config = array(
 				'restUrl'   => esc_url_raw( rest_url( 'blkrm/v1/' ) ),
@@ -116,6 +117,29 @@ final class Assets {
 					'delRes'      => __( 'Delete this resource and its file? Clients lose access right away.', 'blkrm-portal' ),
 					'resSaved'    => __( 'Resource saved.', 'blkrm-portal' ),
 					'waitUploads' => __( 'Wait for the uploads to finish, then send.', 'blkrm-portal' ),
+					'pinHere'     => __( 'Click the proof to pin your comment to a spot, or post it as a general comment.', 'blkrm-portal' ),
+					/* translators: %d: pin number */
+					'pinN'        => __( 'Pin %d', 'blkrm-portal' ),
+					/* translators: 1: pin number, 2: page number */
+					'pinOnPage'   => __( 'Pin %1$d on page %2$d', 'blkrm-portal' ),
+					/* translators: %d: page number */
+					'pageN'       => __( 'Page %d', 'blkrm-portal' ),
+					'general'     => __( 'General', 'blkrm-portal' ),
+					'removePin'   => __( 'Remove pin', 'blkrm-portal' ),
+					'reply'       => __( 'Reply', 'blkrm-portal' ),
+					'resolve'     => __( 'Resolve', 'blkrm-portal' ),
+					'reopen'      => __( 'Reopen', 'blkrm-portal' ),
+					'delete'      => __( 'Delete', 'blkrm-portal' ),
+					'delComment'  => __( 'Delete this comment?', 'blkrm-portal' ),
+					'deleted'     => __( 'Comment deleted', 'blkrm-portal' ),
+					/* translators: %s: person */
+					'resolvedBy'  => __( 'Resolved by %s', 'blkrm-portal' ),
+					'noOpen'      => __( 'No open comments on this version.', 'blkrm-portal' ),
+					'noResolved'  => __( 'Nothing resolved yet.', 'blkrm-portal' ),
+					'needComment' => __( 'Write a comment first.', 'blkrm-portal' ),
+					'posted'      => __( 'Comment posted.', 'blkrm-portal' ),
+					'blkrm'       => __( 'BLKRM', 'blkrm-portal' ),
+					'pdfFailed'   => __( 'This PDF couldn’t be shown here. Download it to open it.', 'blkrm-portal' ),
 				),
 				'stages'    => \BLKRM\Portal\Data\Projects::stages(),
 			);
@@ -123,6 +147,9 @@ final class Assets {
 <script>window.BLKRM_PORTAL = <?php echo wp_json_encode( $config ); ?>;</script>
 <script src="<?php echo esc_url( BLKRM_PORTAL_URL . 'assets/js/portal.js?ver=' . rawurlencode( BLKRM_PORTAL_VERSION ) ); ?>" defer></script>
 			<?php
+			foreach ( $scripts as $script ) {
+				printf( '<script src="%s" defer></script>' . "\n", esc_url( BLKRM_PORTAL_URL . 'assets/js/' . sanitize_file_name( $script ) . '?ver=' . rawurlencode( BLKRM_PORTAL_VERSION ) ) );
+			}
 		}
 		echo "</body>\n</html>\n";
 	}
