@@ -28,6 +28,7 @@ requests and the Resources library are done. Proof feedback comes in Phase 4.
 | **Sign-in help + invites** (0.5.1) | *Forgot password?* opens the portal's own reset page (`/portal/forgot/`), which emails a link to `/portal/reset/` (24 hours; the same answer whether or not the email has an account; 5 requests per 15 minutes per IP, `blkrm_portal_forgot_limit`). New people get a branded invite with a 7-day *Create your password* link; people who already had a login get a "you've been added" email. Staff can resend from the client's People list, which tags anyone who hasn't set a password yet. *Settings + Storage → Send a test email* checks the site can send mail. Admin screens have *Go to Portal*; portal links into WP-admin open a new tab. |
 | **Staff tools** (0.6.0) | *Choose your view* (top bar, staff only): **Client** previews the portal exactly as a client sees it (`POST /me/view {org_id}`; `-1` = last client previewed, `0` = BLKRM view). Every other portal write is refused with `409 blkrm_preview` while previewing, nothing is audit-logged, and WP-admin always shows the staff view. **New project / Edit project** live at `/portal/project/new/` and `/portal/project/{id}/edit/`, saving through `POST /projects` and `POST /projects/{id}` (same `Projects::save_logged` as WP-admin). **WP-admin → Team** (site admins only, `blkrm_manage_settings`) invites, resends and removes BLKRM team members (`blkrm_staff` role). |
 | **PDF exports** (0.6.1) | `/portal/project/{id}/pdf/?part=scope|timeline|both` returns a branded PDF (cover + Scope + Brief and/or Gantt + milestones/to-dos table) for anyone who can view the project. Built by `src/Pdf/` (a small, dependency-free PDF writer: embedded, subset Proxima Nova with kerning and searchable text; the BLKRM mark as vectors). |
+| **Files** (0.7.0) | Brand Library per client (org files with no project), folders (typed, or kept from a dropped folder), search, thumbnails, an in-portal viewer for images / PDF / video / audio, version history with notes, new versions, and restore (staff). |
 | **Timeline** (0.3.0) | Gantt bars per stage with milestone diamonds and a "today" line; weekly ticks, monthly for long projects. Staff add, complete and remove milestones and edit phase dates. Moving a project forward fills in empty dates (the stage it leaves ends today, the next starts today). Progress = milestones done ÷ milestones, or the stage's place in the pipeline when there are none; Delivered = 100%. |
 | **Activity** (0.3.0) | Per-project feed from the audit log: stage moves, approvals, milestones, uploads. Downloads show to staff only. |
 | **Uploads** | Chunked (8 MB), resumable, SHA-256-checked per chunk, any order, retries with backoff. Files up to 2 GB by default. Extension allow-list for print formats; content sniffing blocks HTML/SVG/PHP/executables. |
@@ -129,7 +130,9 @@ python3 bin/build-pdf-assets.py <folder with ProximaNova-*.otf> <blkrm-condensed
 Cookie auth plus the `wp_rest` nonce. Every route re-checks access to the specific project or file.
 
 - `POST /uploads` · `GET /uploads/<id>` · `PUT /uploads/<id>/chunks/<n>` · `POST /uploads/<id>/complete` · `DELETE /uploads/<id>`
-- `GET /projects/<id>/files` · `GET /files/<id>/versions` · `POST /files/<id>/download-link` · `DELETE /files/<id>` (staff)
+- `GET /projects/<id>/files` · `GET /orgs/<id>/library` (Brand Library) · `GET /files/<id>` (with versions) · `GET /files/<id>/versions`
+- `POST /files/<id>/download-link` (`version_id`, `inline`: a viewer link for images, PDF, video and audio, served `inline`; everything else, SVG included, stays a download)
+- `POST /files/<id>` (`name`, `folder`; staff) · `POST /files/<id>/restore` (`version_id`; staff) · `DELETE /files/<id>` (staff)
 - `POST /projects/<id>/stage` (`stage`; staff; 409 `blkrm_gate` with `data.missing` when the gate is closed)
 - `POST /projects/<id>/milestones` · `POST /milestones/<id>` (`name`, `due_date`, `status`) · `DELETE /milestones/<id>` (staff)
 - `POST /projects/<id>/phases` (`phases: {stage: {start, end}}`; staff)
@@ -137,7 +140,7 @@ Cookie auth plus the `wp_rest` nonce. Every route re-checks access to the specif
 - `POST /requests` · `POST /requests/<id>` (form fields; client, while Draft or Changes requested) · `POST /requests/<id>/submit` (400 `blkrm_request_missing` with `data.missing`) · `DELETE /requests/<id>` (drafts) · `DELETE /requests/<id>/files/<file_id>`
 - `POST /requests/<id>/decide` (`action`: `accept`|`changes`|`decline`, `message`; accept also takes `name`, `types`, `due_date`, `scope`; staff)
 - `POST /resources` · `POST /resources/<id>` · `DELETE /resources/<id>` (`kind`, `title`, `description`, `format`, `url`, `meta`, `org_id` (0 = every client), `published`; staff)
-- `POST /uploads` takes one target: `project_id`, `request_id` (client, while the request is editable) or `resource_id` (staff)
+- `POST /uploads` takes one target: `project_id`, `library_org_id` (that client's Brand Library: their team or staff), `request_id` (client, while the request is editable) or `resource_id` (staff); plus `folder` (cleaned to at most 4 levels) and `file_id` for a new version
 - `POST /me/preferences` (`theme`, `projects_view`: `board`|`grid`)
 
 ## Development

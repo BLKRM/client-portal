@@ -4,7 +4,7 @@ A password-protected client hub for **Black Room Creative (BLKRM)**: project man
 asset management, feedback + revisions, and secure file exchange. It runs as a WordPress plugin
 on blkrm.com, and the whole experience is BLKRM-branded: clients work *inside BLKRM's tool*.
 
-_Last updated: 2026-12-08 · Status: Phases 0–2 done; Phase 3 built (0.5.0) + first feedback round (0.5.1: password reset, invites, admin ↔ portal links, look); 0.6.0 staff tools built (Choose your view, projects in the portal, Team; Team is admin-only); 0.6.1 PDF exports built; R2 live on staging + production; next Phase 4 (Files + Feedback)_
+_Last updated: 2026-12-08 · Status: Phases 0–2 done; Phase 3 built (0.5.0) + first feedback round (0.5.1: password reset, invites, admin ↔ portal links, look); 0.6.0 staff tools built (Choose your view, projects in the portal, Team; Team is admin-only); 0.6.1 PDF exports built; 0.7.0 Files built (Brand Library, folders, viewer, versions); R2 live on staging + production; next 0.7.1 Feedback_
 
 ---
 
@@ -246,7 +246,8 @@ REST route and portal page.
 | **3. Requests + Resources** ✅ built (0.5.0) | 3-step intake form (multi-type), request queue with accept-with-edits / request changes / decline, accept → project; Resources library | Clients start projects themselves and get value between projects |
 | **3a. Staff tools** (0.6.0, built) | Create + edit projects inside the portal (shared save code with WP-admin, which stays as a fallback); Team screen in WP-admin to invite BLKRM team members (site admins only; more roles later); "Choose your view: Client / BLKRM" read-only preview for staff | Staff run projects without leaving the portal |
 | **3b. PDF exports** (0.6.1, done) | Download Scope + Brief, Timeline or both as a branded PDF in the proposal style: project overview cover, scope + brief with approval status, Gantt timeline, milestones + to-dos table. Proxima Nova embedded from the design system's OTFs | Clients share project docs with their stakeholders |
-| **4. Files + Feedback** | Folders, Brand Library, versions, previews, pinned comments, revision rounds, proof approvals (same history as the Scope + Brief gate, built in Phase 1) | Full asset + revision workflow |
+| **4a. Files** (0.7.0, built) | Folders, Brand Library, versions (notes, restore), in-portal previews for images / PDF / video / audio. Server-made thumbnails for print PDFs and TIFFs wait on the host's image tools (Imagick) | Clients and BLKRM share assets in one place |
+| **4b. Feedback** (0.7.1, next) | Pinned comments on images and PDF pages, revision rounds (R1, R2… tied to file versions), proof approvals (same history as the Scope + Brief gate) | Full revision workflow |
 | **5. Hardening + Polish** | 2FA, audit viewer, notifications, Elementor widget | Production-ready |
 
 Each phase ships to WordPress.com staging for review before production.

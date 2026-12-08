@@ -85,6 +85,12 @@ final class Files {
 			$sql   .= ' AND f.org_id = %d';
 			$args[] = (int) $where['org_id'];
 		}
+		if ( ! empty( $where['library'] ) ) {
+			// The Brand Library: org files that belong to no project.
+			$sql .= ' AND f.project_id = 0 AND f.org_id > 0';
+		} elseif ( ! empty( $where['projects_only'] ) ) {
+			$sql .= ' AND f.project_id > 0';
+		}
 		// Request attachments and resource files live apart from project
 		// files until a request is accepted.
 		foreach ( array( 'request_id', 'resource_id' ) as $col ) {
@@ -95,7 +101,7 @@ final class Files {
 				$sql .= " AND f.{$col} = 0";
 			}
 		}
-		$sql .= ' ORDER BY f.updated_at DESC';
+		$sql .= ' ORDER BY f.folder = \'\' DESC, f.folder ASC, f.updated_at DESC';
 		return $wpdb->get_results( $args ? $wpdb->prepare( $sql, $args ) : $sql ); // phpcs:ignore
 	}
 
@@ -121,7 +127,7 @@ final class Files {
 					'project_id' => (int) $data['project_id'],
 					'request_id' => (int) ( $data['request_id'] ?? 0 ),
 					'resource_id' => (int) ( $data['resource_id'] ?? 0 ),
-					'folder'     => (string) ( $data['folder'] ?? '' ),
+					'folder'     => self::clean_folder( (string) ( $data['folder'] ?? '' ) ),
 					'name'       => (string) $data['name'],
 					'created_by' => (int) $data['user_id'],
 					'created_at' => $now,
@@ -156,6 +162,131 @@ final class Files {
 			'version_id' => $version_id,
 			'version'    => $version,
 		);
+	}
+
+	/**
+	 * Whether a file is in an org's Brand Library.
+	 *
+	 * @param object $file File row.
+	 * @return bool
+	 */
+	public static function in_library( $file ) {
+		return 0 === (int) $file->project_id && 0 === (int) ( $file->request_id ?? 0 ) && 0 === (int) ( $file->resource_id ?? 0 ) && (int) $file->org_id > 0;
+	}
+
+	/**
+	 * Clean a folder path: "Logos / Final//" → "Logos/Final". Up to four
+	 * levels, no "." or ".." parts, 190 characters at most.
+	 *
+	 * @param string $folder Folder path.
+	 * @return string
+	 */
+	public static function clean_folder( $folder ) {
+		$parts = array();
+		foreach ( preg_split( '#[/\\\\]+#', (string) $folder ) as $part ) {
+			$part = trim( preg_replace( '/[\x00-\x1F<>:"|?*]+/', '', $part ) );
+			$part = trim( preg_replace( '/\s+/', ' ', $part ), ' .' );
+			if ( '' !== $part ) {
+				$parts[] = function_exists( 'mb_substr' ) ? mb_substr( $part, 0, 60 ) : substr( $part, 0, 60 );
+			}
+		}
+		$path = implode( '/', array_slice( $parts, 0, 4 ) );
+		return function_exists( 'mb_substr' ) ? mb_substr( $path, 0, 190 ) : substr( $path, 0, 190 );
+	}
+
+	/**
+	 * Distinct folders used by a set of files, sorted.
+	 *
+	 * @param object[] $files Files.
+	 * @return string[]
+	 */
+	public static function folders( array $files ) {
+		$out = array();
+		foreach ( $files as $f ) {
+			if ( '' !== (string) $f->folder ) {
+				$out[ (string) $f->folder ] = true;
+			}
+		}
+		$out = array_keys( $out );
+		natcasesort( $out );
+		return array_values( $out );
+	}
+
+	/**
+	 * How the browser can show a file inline (null: download only). TIFF,
+	 * AI, PSD and SVG are left out: browsers can't show the first three, and
+	 * SVG can carry script.
+	 *
+	 * @param string $mime MIME type.
+	 * @param string $name File name.
+	 * @return string|null image|pdf|video|audio
+	 */
+	public static function preview_kind( $mime, $name = '' ) {
+		$ext = strtolower( (string) pathinfo( (string) $name, PATHINFO_EXTENSION ) );
+		$map = array(
+			'jpg'  => 'image',
+			'jpeg' => 'image',
+			'png'  => 'image',
+			'gif'  => 'image',
+			'webp' => 'image',
+			'avif' => 'image',
+			'pdf'  => 'pdf',
+			'mp4'  => 'video',
+			'm4v'  => 'video',
+			'webm' => 'video',
+			'mov'  => 'video',
+			'mp3'  => 'audio',
+			'm4a'  => 'audio',
+			'wav'  => 'audio',
+		);
+		$kind = $map[ $ext ] ?? null;
+		if ( ! $kind ) {
+			return null;
+		}
+		// The stored MIME type must agree with the extension.
+		$mime = strtolower( (string) $mime );
+		$ok   = array(
+			'image' => 0 === strpos( $mime, 'image/' ) && 'image/svg+xml' !== $mime && 'image/tiff' !== $mime,
+			'pdf'   => 'application/pdf' === $mime,
+			'video' => 0 === strpos( $mime, 'video/' ),
+			'audio' => 0 === strpos( $mime, 'audio/' ),
+		);
+		return $ok[ $kind ] ? $kind : null;
+	}
+
+	/**
+	 * Rename or move a file.
+	 *
+	 * @param int   $file_id File ID.
+	 * @param array $data    name, folder.
+	 */
+	public static function update( $file_id, array $data ) {
+		global $wpdb;
+		$set = array( 'updated_at' => gmdate( 'Y-m-d H:i:s' ) );
+		if ( isset( $data['name'] ) ) {
+			$set['name'] = (string) $data['name'];
+		}
+		if ( isset( $data['folder'] ) ) {
+			$set['folder'] = self::clean_folder( $data['folder'] );
+		}
+		$wpdb->update( Schema::table( 'files' ), $set, array( 'id' => (int) $file_id ) ); // phpcs:ignore
+	}
+
+	/**
+	 * Make an earlier version the current one (the history is kept).
+	 *
+	 * @param int $file_id    File ID.
+	 * @param int $version_id Version ID.
+	 * @return bool
+	 */
+	public static function restore( $file_id, $version_id ) {
+		global $wpdb;
+		$v = self::version( $version_id );
+		if ( ! $v || (int) $v->file_id !== (int) $file_id ) {
+			return false;
+		}
+		$wpdb->update( Schema::table( 'files' ), array( 'current_version_id' => (int) $v->id, 'updated_at' => gmdate( 'Y-m-d H:i:s' ) ), array( 'id' => (int) $file_id ) ); // phpcs:ignore
+		return true;
 	}
 
 	/**

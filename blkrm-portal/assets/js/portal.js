@@ -105,16 +105,19 @@
 		return (i ? n.toFixed(1) : n) + ' ' + u[i];
 	}
 
-	function storeKey(target, file) {
+	function storeKey(target, file, opts) {
 		var where = target.key === 'project_id' ? target.id : target.key + '-' + target.id;
-		return 'blkrm-upload:' + where + ':' + file.name + ':' + file.size + ':' + file.lastModified;
+		var extra = (opts.fileId ? ':v' + opts.fileId : '') + (opts.folder ? ':' + opts.folder : '');
+		return 'blkrm-upload:' + where + extra + ':' + file.name + ':' + file.size + ':' + file.lastModified;
 	}
 
-	// target: {key: 'project_id' | 'request_id' | 'resource_id', id: Number}.
-	function Upload(file, target, listEl, root) {
+	// target: {key: 'project_id' | 'request_id' | 'resource_id' | 'library_org_id', id: Number}.
+	// opts: {folder, fileId (upload a new version of this file), note}.
+	function Upload(file, target, listEl, root, opts) {
 		this.file = file;
 		this.target = target;
 		this.root = root;
+		this.opts = opts || {};
 		this.paused = false;
 		this.cancelled = false;
 		this.done = {};
@@ -129,7 +132,7 @@
 		row.className = 'upload__row';
 		var name = document.createElement('span');
 		name.className = 'upload__name';
-		name.textContent = this.file.name;
+		name.textContent = (this.opts.folder ? this.opts.folder + '/' : '') + this.file.name;
 		this.statusEl = document.createElement('span');
 		this.statusEl.className = 'upload__status';
 		this.pauseBtn = document.createElement('button');
@@ -178,7 +181,7 @@
 			this.fail(new Error(t.tooLarge || 'Too large'));
 			return;
 		}
-		var key = storeKey(this.target, this.file);
+		var key = storeKey(this.target, this.file, this.opts);
 		var saved = null;
 		try { saved = localStorage.getItem(key); } catch (x) {}
 
@@ -190,6 +193,8 @@
 			if (status && status.upload_id) { return status; }
 			var body = { name: self.file.name, size: self.file.size };
 			body[self.target.key] = Number(self.target.id);
+			if (self.opts.folder) { body.folder = self.opts.folder; }
+			if (self.opts.fileId) { body.file_id = Number(self.opts.fileId); }
 			return api('POST', 'uploads', body);
 		}).then(function (session) {
 			self.id = session.upload_id;
@@ -254,11 +259,11 @@
 		this.finishing = true;
 		this.pauseBtn.hidden = true;
 		this.cancelBtn.hidden = true;
-		api('POST', 'uploads/' + this.id + '/complete', {}).then(function () {
+		api('POST', 'uploads/' + this.id + '/complete', { note: this.opts.note || '' }).then(function () {
 			try { localStorage.removeItem(self.storageKey); } catch (x) {}
 			self.fill.style.width = '100%';
 			self.setStatus((t.done || 'Uploaded') + ' · ' + fmtBytes(self.file.size), 'is-done');
-			document.dispatchEvent(new CustomEvent('blkrm:uploaded', { detail: { root: self.root } }));
+			document.dispatchEvent(new CustomEvent('blkrm:uploaded', { detail: { root: self.root, fileId: self.opts.fileId } }));
 		}).catch(function (err) {
 			self.finishing = false;
 			self.fail(err);
@@ -300,6 +305,9 @@
 		// may not be saved yet, so it can supply the ID when the first file is
 		// added (root.blkrmTarget returns a promise of the ID).
 		function target() {
+			if (Number(root.getAttribute('data-library-org')) > 0) {
+				return Promise.resolve({ key: 'library_org_id', id: root.getAttribute('data-library-org') });
+			}
 			var keys = ['project', 'request', 'resource'];
 			for (var i = 0; i < keys.length; i++) {
 				if (root.hasAttribute('data-' + keys[i] + '-id')) {
@@ -317,13 +325,20 @@
 			return Promise.reject(new Error('No upload target'));
 		}
 
-		function add(files) {
-			files = Array.prototype.slice.call(files);
-			if (!files.length) { return; }
+		var folderInput = root.querySelector('[data-blkrm-upload-folder]');
+
+		// items: File objects, or {file, dir} from a dropped folder.
+		function add(items) {
+			items = Array.prototype.slice.call(items);
+			if (!items.length) { return; }
+			var base = folderInput ? folderInput.value.trim().replace(/^\/+|\/+$/g, '') : '';
 			target().then(function (tg) {
-				files.forEach(function (f) {
+				items.forEach(function (it) {
+					var file = it instanceof Blob ? it : it.file;
+					var dir = it instanceof Blob ? '' : it.dir;
+					var folder = [base, dir].filter(Boolean).join('/');
 					pending++;
-					new Upload(f, tg, list, root).start();
+					new Upload(file, tg, list, root, { folder: folder }).start();
 				});
 			}).catch(function (err) { toast(err.message, true); });
 		}
@@ -335,7 +350,17 @@
 		['dragleave', 'drop'].forEach(function (ev) {
 			zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.remove('is-over'); });
 		});
-		zone.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files) { add(e.dataTransfer.files); } });
+		zone.addEventListener('drop', function (e) {
+			var dt = e.dataTransfer;
+			if (!dt) { return; }
+			var entries = dt.items ? Array.prototype.map.call(dt.items, function (i) { return i.webkitGetAsEntry ? i.webkitGetAsEntry() : null; }) : [];
+			if (folderInput && entries.length && entries.every(Boolean) && entries.some(function (en) { return en.isDirectory; })) {
+				// Folders keep their structure (when this list has folders).
+				collect(entries).then(add);
+			} else if (dt.files) {
+				add(dt.files);
+			}
+		});
 
 		// Refresh the file list once every upload in this batch has finished.
 		document.addEventListener('blkrm:uploaded', function (e) {
@@ -354,6 +379,227 @@
 			}
 		});
 	}
+
+	// Walk dropped folders: [{file, dir}] with the path of folders inside.
+	function collect(entries) {
+		var out = [];
+		function walk(entry, dir) {
+			if (entry.isFile) {
+				return new Promise(function (res) {
+					entry.file(function (f) {
+						if (f.name.charAt(0) !== '.') { out.push({ file: f, dir: dir }); }
+						res();
+					}, function () { res(); });
+				});
+			}
+			var reader = entry.createReader();
+			var path = dir ? dir + '/' + entry.name : entry.name;
+			return new Promise(function (res) {
+				var all = [];
+				(function more() {
+					reader.readEntries(function (batch) {
+						if (!batch.length) {
+							Promise.all(all.map(function (en) { return walk(en, path); })).then(res);
+							return;
+						}
+						all = all.concat(Array.prototype.slice.call(batch));
+						more();
+					}, function () { res(); });
+				}());
+			});
+		}
+		return Promise.all(entries.map(function (en) { return walk(en, ''); })).then(function () { return out; });
+	}
+
+	/* ---------- Files: search, folder filter ---------- */
+	function filterFiles(view) {
+		var q = (view.querySelector('[data-blkrm-file-search]') || {}).value || '';
+		q = q.trim().toLowerCase();
+		var chip = view.querySelector('[data-blkrm-folder-filter][aria-pressed="true"]');
+		var folder = chip ? chip.getAttribute('data-blkrm-folder-filter') : '*';
+		var any = false;
+		$all('[data-blkrm-fgroup]', view).forEach(function (g) {
+			var gf = g.getAttribute('data-blkrm-fgroup');
+			var groupOn = folder === '*' || gf === '*' || gf === folder;
+			var shown = 0;
+			$all('[data-blkrm-file-row]', g).forEach(function (row) {
+				var on = groupOn && (!q || row.getAttribute('data-name').indexOf(q) !== -1);
+				row.hidden = !on;
+				if (on) { shown++; }
+			});
+			g.hidden = !shown;
+			if (shown) { any = true; }
+		});
+		var none = view.querySelector('[data-blkrm-file-none]');
+		if (none) { none.hidden = any; }
+	}
+	document.addEventListener('input', function (e) {
+		var s = e.target.closest('[data-blkrm-file-search]');
+		if (s) { filterFiles(s.closest('[data-blkrm-files]')); }
+	});
+	document.addEventListener('click', function (e) {
+		var chip = e.target.closest('[data-blkrm-folder-filter]');
+		if (!chip) { return; }
+		var view = chip.closest('[data-blkrm-files]');
+		$all('[data-blkrm-folder-filter]', view).forEach(function (c) { c.setAttribute('aria-pressed', c === chip ? 'true' : 'false'); });
+		filterFiles(view);
+	});
+	document.addEventListener('change', function (e) {
+		var sel = e.target.closest('[data-blkrm-autosubmit]');
+		if (sel && sel.form) { sel.form.submit(); }
+	});
+
+	/* ---------- Files: viewer (preview, versions, new version, rename / move) ---------- */
+	(function () {
+		var dlg = document.querySelector('[data-blkrm-viewer]');
+		if (!dlg || typeof dlg.showModal !== 'function') { return; }
+		var stage = dlg.querySelector('[data-blkrm-viewer-stage]');
+		var list = dlg.querySelector('[data-blkrm-viewer-versions]');
+		var staff = dlg.getAttribute('data-staff') === '1';
+		var vroot = dlg.querySelector('[data-blkrm-version-uploader]');
+		var edit = dlg.querySelector('[data-blkrm-file-edit]');
+		var file = null, showing = 0, dirty = false;
+
+		function el(tag, cls, text) {
+			var n = document.createElement(tag);
+			if (cls) { n.className = cls; }
+			if (text !== undefined) { n.textContent = text; }
+			return n;
+		}
+		function when(iso) {
+			try { return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); } catch (x) { return ''; }
+		}
+		function ext(name) { var m = /\.([^.]+)$/.exec(name || ''); return m ? m[1].toUpperCase().slice(0, 4) : ''; }
+
+		function show(v) {
+			showing = v.id;
+			stage.textContent = '';
+			$all('.version', list).forEach(function (li) { li.classList.toggle('is-showing', Number(li.getAttribute('data-id')) === v.id); });
+			if (!v.preview) {
+				var box = el('div', 'viewer__none');
+				box.appendChild(el('span', 'file__ext', ext(file.name)));
+				box.appendChild(el('p', '', t.noPreview || 'This file type can’t be shown in the browser. Download it to open it.'));
+				stage.appendChild(box);
+				return;
+			}
+			stage.appendChild(el('p', 'viewer__none', t.loading || 'Loading…'));
+			api('POST', 'files/' + file.id + '/download-link', { version_id: v.id, inline: true }).then(function (res) {
+				if (showing !== v.id) { return; }
+				stage.textContent = '';
+				var m;
+				if (v.preview === 'image') { m = el('img'); m.alt = file.name; m.src = res.url; }
+				else if (v.preview === 'pdf') { m = el('iframe'); m.title = file.name; m.src = res.url; }
+				else if (v.preview === 'video') { m = el('video'); m.controls = true; m.preload = 'metadata'; m.src = res.url; }
+				else { m = el('audio'); m.controls = true; m.src = res.url; }
+				stage.appendChild(m);
+			}).catch(function (err) { stage.textContent = ''; stage.appendChild(el('p', 'viewer__none', err.message)); });
+		}
+
+		function render() {
+			dlg.querySelector('[data-blkrm-viewer-name]').textContent = file.name;
+			dlg.querySelector('[data-blkrm-viewer-meta]').textContent = [file.folder, 'v' + file.version, file.size_human].filter(Boolean).join(' · ');
+			list.textContent = '';
+			file.versions.forEach(function (v) {
+				var li = el('li', 'version' + (v.current ? ' is-current' : ''));
+				li.setAttribute('data-id', v.id);
+				li.appendChild(el('span', 'version__n', 'v' + v.version));
+				li.appendChild(el('span', 'version__meta', [v.current ? (t.current || 'Current') : '', v.size_human, v.uploader, when(v.created)].filter(Boolean).join(' · ')));
+				if (v.note) { li.appendChild(el('span', 'version__note', v.note)); }
+				var acts = el('span', 'version__acts');
+				if (v.preview) {
+					var b1 = el('button', '', t.view || 'View');
+					b1.type = 'button';
+					b1.addEventListener('click', function () { show(v); });
+					acts.appendChild(b1);
+				}
+				var b2 = el('button', '', t.download || 'Download');
+				b2.type = 'button';
+				b2.addEventListener('click', function () { download(v.id); });
+				acts.appendChild(b2);
+				if (staff && !v.current) {
+					var b3 = el('button', '', t.makeCurrent || 'Make current');
+					b3.type = 'button';
+					b3.addEventListener('click', function () {
+						b3.disabled = true;
+						api('POST', 'files/' + file.id + '/restore', { version_id: v.id }).then(function () { dirty = true; load(file.id); })
+							.catch(function (err) { b3.disabled = false; toast(err.message, true); });
+					});
+					acts.appendChild(b3);
+				}
+				li.appendChild(acts);
+				list.appendChild(li);
+			});
+			// Uploads go where the file lives.
+			vroot.hidden = !(file.project_id || file.library);
+			if (edit) {
+				edit.elements.name.value = file.name;
+				edit.elements.folder.value = file.folder || '';
+			}
+			var cur = file.versions.filter(function (v) { return v.current; })[0] || file.versions[0];
+			if (cur) { show(cur); }
+		}
+
+		function load(id) {
+			return api('GET', 'files/' + id).then(function (f) { file = f; render(); })
+				.catch(function (err) { toast(err.message, true); dlg.close(); });
+		}
+		function download(versionId) {
+			api('POST', 'files/' + file.id + '/download-link', versionId ? { version_id: versionId } : {})
+				.then(function (res) { window.location.assign(res.url); })
+				.catch(function (err) { toast(err.message, true); });
+		}
+
+		document.addEventListener('click', function (e) {
+			var open = e.target.closest('[data-blkrm-file-open]');
+			if (!open) { return; }
+			e.preventDefault();
+			stage.textContent = '';
+			list.textContent = '';
+			dlg.querySelector('[data-blkrm-viewer-name]').textContent = open.closest('[data-blkrm-file-row]') ? open.closest('[data-blkrm-file-row]').querySelector('.file__open').textContent : '';
+			$all('[data-blkrm-upload-list]', vroot).forEach(function (u) { u.textContent = ''; });
+			dlg.showModal();
+			load(open.getAttribute('data-blkrm-file-open'));
+		});
+		dlg.querySelector('[data-blkrm-viewer-close]').addEventListener('click', function () { dlg.close(); });
+		dlg.querySelector('[data-blkrm-viewer-download]').addEventListener('click', function () { if (file) { download(0); } });
+		dlg.addEventListener('click', function (e) { if (e.target === dlg) { dlg.close(); } });
+		dlg.addEventListener('close', function () {
+			stage.textContent = ''; // Stop video / audio.
+			if (dirty) { window.location.reload(); }
+		});
+
+		// New version.
+		var vinput = vroot.querySelector('[data-blkrm-file-input]');
+		var vnote = vroot.querySelector('[data-blkrm-version-note]');
+		vinput.addEventListener('change', function () {
+			var f = vinput.files[0];
+			vinput.value = '';
+			if (!f || !file) { return; }
+			var tg = file.project_id ? { key: 'project_id', id: file.project_id } : { key: 'library_org_id', id: file.org_id };
+			new Upload(f, tg, vroot.querySelector('[data-blkrm-upload-list]'), vroot, { fileId: file.id, note: vnote.value.trim() }).start();
+		});
+		document.addEventListener('blkrm:uploaded', function (e) {
+			if (!e.detail || e.detail.root !== vroot || !file) { return; }
+			vnote.value = '';
+			dirty = true;
+			load(file.id);
+		});
+
+		if (edit) {
+			edit.addEventListener('submit', function (e) {
+				e.preventDefault();
+				busy(edit, true);
+				api('POST', 'files/' + file.id, { name: edit.elements.name.value.trim(), folder: edit.elements.folder.value.trim() })
+					.then(function () { dirty = true; busy(edit, false); toast(t.saved || 'Saved'); return load(file.id); })
+					.catch(function (err) { busy(edit, false); toast(err.message, true); });
+			});
+			edit.querySelector('[data-blkrm-file-delete]').addEventListener('click', function () {
+				if (!window.confirm(t.delFile || 'Delete this file and all its versions?')) { return; }
+				api('DELETE', 'files/' + file.id).then(function () { dirty = true; dlg.close(); })
+					.catch(function (err) { toast(err.message, true); });
+			});
+		}
+	}());
 
 	/* ---------- Shared ---------- */
 	function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }

@@ -153,9 +153,14 @@ final class Pages {
 				break;
 
 			case 'files':
-				$ctx['title'] = __( 'Files', 'blkrm-portal' );
-				$ctx['files'] = Files::list_for( $is_staff ? array() : array( 'org_id' => $scope ) );
-				$template     = 'files';
+				$ctx['title']    = __( 'Files', 'blkrm-portal' );
+				$lib_org         = $is_staff ? ( isset( $_GET['org'] ) ? absint( $_GET['org'] ) : 0 ) : (int) $scope; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				$lib_org         = $lib_org && Orgs::get( $lib_org ) ? $lib_org : 0;
+				$ctx['lib_org']  = $lib_org ? Orgs::get( $lib_org ) : null;
+				$ctx['library']  = $lib_org ? Files::list_for( array( 'org_id' => $lib_org, 'library' => true ) ) : array();
+				$ctx['files']    = Files::list_for( $lib_org ? array( 'org_id' => $lib_org, 'projects_only' => true ) : array( 'projects_only' => true ) );
+				$ctx['orgs']     = $is_staff ? array_values( array_filter( Orgs::all(), static function ( $o ) { return 'active' === $o->status; } ) ) : array();
+				$template        = 'files';
 				break;
 
 			case 'todos':
@@ -484,6 +489,9 @@ final class Pages {
 			'todo_deleted'               => __( 'removed the to-do “%s”', 'blkrm-portal' ),
 			'file_uploaded'              => __( 'uploaded %s', 'blkrm-portal' ),
 			'file_deleted'               => __( 'deleted %s', 'blkrm-portal' ),
+			'file_renamed'               => __( 'renamed a file to %s', 'blkrm-portal' ),
+			'file_moved'                 => __( 'moved %s', 'blkrm-portal' ),
+			'file_restored'              => __( 'went back to an earlier version of %s', 'blkrm-portal' ),
 			'request_submitted'          => __( 'sent the request “%s”', 'blkrm-portal' ),
 			'request_resubmitted'        => __( 'updated the request “%s”', 'blkrm-portal' ),
 			'request_changes'            => __( 'asked for changes to the request “%s”', 'blkrm-portal' ),
@@ -492,6 +500,7 @@ final class Pages {
 		);
 		if ( $is_staff ) {
 			$labels['file_downloaded'] = __( 'downloaded %s', 'blkrm-portal' );
+			$labels['file_viewed']     = __( 'viewed %s', 'blkrm-portal' );
 			$labels['todo_shared']     = __( 'made “%s” visible to the client', 'blkrm-portal' );
 			$labels['todo_hidden']     = __( 'hid “%s” from the client', 'blkrm-portal' );
 			$labels['resource_opened'] = __( 'opened the resource “%s”', 'blkrm-portal' );

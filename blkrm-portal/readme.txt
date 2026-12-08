@@ -4,7 +4,7 @@ Tags: client portal, project management, file sharing, approvals
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.6.1
+Stable tag: 0.7.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,6 +33,14 @@ Forked from WP Agency Hub by Seth Shoultes (GPL-2.0-or-later).
 4. Add clients, people and projects.
 
 == Changelog ==
+
+= 0.7.0 =
+* Brand Library: each client has a shared shelf for logos, brand guidelines, fonts and photos, under Files. The client's team and BLKRM can both add to it, and it's linked from every project's Files tab. Staff pick a client on the Files page to see theirs.
+* Folders: choose "Into folder" when uploading, or drop a whole folder and its structure is kept. Files are grouped by folder, with folder filters and a search box. Staff can rename files and move them between folders.
+* File viewer: click any file to open it in the portal. Images, PDFs, video and audio show right there; other types (AI, PSD, INDD, TIFF, ZIP…) show a download button. Image files get a thumbnail in the list.
+* Versions: the viewer lists every version with who uploaded it, when, and an optional "What changed?" note. View or download any version, upload a new version, and (staff) make an earlier version current again. The history is always kept.
+* The Files page lists project files by project, next to the Brand Library.
+* Staff activity shows file views, renames, moves and version restores.
 
 = 0.6.1 =
 * Download PDF on every project (top right) and on the Timeline tab. Choose Scope + Brief, Timeline, or Both. The PDF follows the BLKRM proposal style, set in Proxima Nova with the BLKRM mark: a dark project overview cover (client, project, short description, type, lead, start, stage, due), the scope of work and creative brief with their approval status, a Gantt timeline (done, current and upcoming stages, milestones, today and due lines), and a milestones + to-dos table with the next item highlighted.

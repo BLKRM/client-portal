@@ -628,6 +628,67 @@ check( $gate['code'] >= 400, 'editing cannot skip the Scope + Brief approval gat
 $miss = api( $base, $alex, $fnonce, 'POST', 'projects/999999', array( 'name' => 'x', 'org_id' => 1 ) );
 check( 404 === $miss['code'], 'editing a missing project is a 404' );
 
+echo "== Files: Brand Library, folders, versions, previews\n";
+$one = function ( $jar, $n, $body, $bytes ) use ( $base ) {
+	$st = api( $base, $jar, $n, 'POST', 'uploads', $body + array( 'size' => strlen( $bytes ) ) );
+	if ( 201 !== $st['code'] ) {
+		return $st;
+	}
+	$uid = $st['json']['upload_id'];
+	api( $base, $jar, $n, 'PUT', "uploads/$uid/chunks/0", $bytes, array( 'Content-Type: application/octet-stream', 'X-Chunk-SHA256: ' . hash( 'sha256', $bytes ) ) );
+	return api( $base, $jar, $n, 'POST', "uploads/$uid/complete", array( 'note' => $body['note'] ?? '' ) );
+};
+$png  = base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/58BAwAI/AL+hc2rNAAAAABJRU5ErkJggg==' );
+$lib  = $one( $maya, $nonce, array( 'library_org_id' => 1, 'name' => 'E2E logo.png', 'folder' => ' Logos / Primary// ' ), $png );
+check( 200 === $lib['code'] && 1 === $lib['json']['version'], 'client adds a file to their Brand Library' );
+$lib_id = $lib['json']['file_id'] ?? 0;
+$cross  = api( $base, $maya, $nonce, 'POST', 'uploads', array( 'library_org_id' => 2, 'name' => 'x.png', 'size' => 10 ) );
+check( 403 === $cross['code'], 'clients cannot add to another client\'s Brand Library' );
+$ll = api( $base, $maya, $nonce, 'GET', 'orgs/1/library' );
+$mine = array_values( array_filter( (array) $ll['json'], static function ( $f ) use ( $lib_id ) { return (int) $f['id'] === (int) $lib_id; } ) );
+check( 200 === $ll['code'] && $mine && 'Logos/Primary' === $mine[0]['folder'] && $mine[0]['library'] && 'image' === $mine[0]['preview'], 'library lists it in a cleaned folder, previewable' );
+check( 404 === api( $base, $sam, $sam_nonce, 'GET', 'orgs/1/library' )['code'], 'other clients cannot list it' );
+check( 404 === api( $base, $sam, $sam_nonce, 'GET', "files/$lib_id" )['code'], 'other clients cannot open it' );
+$pf = api( $base, $maya, $nonce, 'GET', "projects/$p_mine/files" );
+check( ! in_array( (int) $lib_id, array_map( 'intval', array_column( (array) $pf['json'], 'id' ) ), true ), 'library files stay out of project file lists' );
+$v2l = $one( $maya, $nonce, array( 'library_org_id' => 1, 'name' => 'E2E logo.png', 'file_id' => $lib_id, 'note' => 'Darker' ), $png );
+check( 200 === $v2l['code'] && 2 === $v2l['json']['version'] && (int) $lib_id === (int) $v2l['json']['file_id'], 'new version of a library file' );
+$wrongv = api( $base, $maya, $nonce, 'POST', 'uploads', array( 'project_id' => $p_mine, 'name' => 'x.png', 'size' => 10, 'file_id' => $lib_id ) );
+check( 404 === $wrongv['code'], 'a library file cannot get a version through a project' );
+$det = api( $base, $maya, $nonce, 'GET', "files/$lib_id" );
+check( 200 === $det['code'] && 2 === count( $det['json']['versions'] ) && 'Darker' === $det['json']['versions'][0]['note'] && $det['json']['versions'][0]['current'], 'file detail lists versions with notes' );
+$inl = api( $base, $maya, $nonce, 'POST', "files/$lib_id/download-link", array( 'inline' => true ) );
+check( 'image' === ( $inl['json']['inline'] ?? '' ) && false !== strpos( $inl['json']['url'], 'inline=1' ), 'preview link for images' );
+$iv = http( $maya, 'GET', $inl['json']['url'] );
+check( 200 === $iv['code'] && false !== stripos( $iv['headers'], 'Content-Disposition: inline' ) && false !== stripos( $iv['headers'], 'sandbox' ) && $png === $iv['body'], 'preview served inline, sandboxed, decrypted' );
+$pdfinl = api( $base, $maya, $nonce, 'POST', "files/$file_id/download-link", array( 'inline' => true ) );
+check( 'pdf' === ( $pdfinl['json']['inline'] ?? '' ), 'PDFs preview inline too' );
+$svg = $one( $alex, $tnonce, array( 'library_org_id' => 1, 'name' => 'E2E mark.svg' ), '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>' );
+if ( 200 === $svg['code'] ) {
+	$sl = api( $base, $maya, $nonce, 'POST', "files/{$svg['json']['file_id']}/download-link", array( 'inline' => true ) );
+	$sv = http( $maya, 'GET', $sl['json']['url'] . '&inline=1' );
+	check( ! isset( $sl['json']['inline'] ) && false !== stripos( $sv['headers'], 'Content-Disposition: attachment' ), 'SVG is never shown inline (download only)' );
+} else {
+	check( true, 'SVG uploads not allowed here (nothing to preview)' );
+}
+$ren = api( $base, $maya, $nonce, 'POST', "files/$lib_id", array( 'name' => 'Renamed' ) );
+check( 403 === $ren['code'], 'clients cannot rename files' );
+$ren = api( $base, $alex, $tnonce, 'POST', "files/$lib_id", array( 'name' => 'E2E primary logo', 'folder' => 'Logos' ) );
+check( 200 === $ren['code'] && 'E2E-primary-logo.png' === $ren['json']['name'] && 'Logos' === $ren['json']['folder'], 'staff rename (extension kept) and move' );
+$ver = $det['json']['versions'];
+$res = api( $base, $alex, $tnonce, 'POST', "files/$lib_id/restore", array( 'version_id' => $ver[1]['id'] ) );
+check( 200 === $res['code'] && 1 === $res['json']['version'], 'staff make v1 current again' );
+$det2 = api( $base, $maya, $nonce, 'GET', "files/$lib_id" );
+check( 2 === count( $det2['json']['versions'] ) && $det2['json']['versions'][1]['current'], 'history is kept after a restore' );
+check( 404 === api( $base, $alex, $tnonce, 'POST', "files/$lib_id/restore", array( 'version_id' => 999999 ) )['code'], 'restore refuses a version of another file' );
+$fp = http( $maya, 'GET', "$base/portal/files/" );
+check( false !== strpos( $fp['body'], 'Brand Library' ) && false !== strpos( $fp['body'], 'E2E-primary-logo.png' ) && false !== strpos( $fp['body'], 'data-library-org="1"' ), 'Files page shows the client\'s Brand Library with an uploader' );
+check( false !== strpos( $fp['body'], 'data-blkrm-viewer' ), 'Files page has the file viewer' );
+$sf = http( $alex, 'GET', "$base/portal/files/?org=1" );
+check( false !== strpos( $sf['body'], 'E2E-primary-logo.png' ), 'staff open a client\'s Brand Library' );
+api( $base, $alex, $tnonce, 'DELETE', "files/$lib_id" );
+check( 404 === api( $base, $maya, $nonce, 'GET', "files/$lib_id" )['code'], 'deleted file is gone' );
+
 echo "== Project PDF downloads\n";
 foreach ( array( 'scope', 'timeline', 'both' ) as $part ) {
 	$pdf = http( $maya, 'GET', "$base/portal/project/$p_mine/pdf/?part=$part" );

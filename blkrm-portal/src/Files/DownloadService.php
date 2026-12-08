@@ -71,10 +71,12 @@ final class DownloadService {
 	 *
 	 * @param int $user_id    User ID.
 	 * @param int $file_id    File ID.
-	 * @param int $version_id Version ID (0 = current).
-	 * @return array{url:string,expires:int}|\WP_Error
+	 * @param int  $version_id Version ID (0 = current).
+	 * @param bool $inline     For showing in the portal's viewer (previewable types only).
+	 * @param int  $ttl        Lifetime in seconds (null: the download default).
+	 * @return array{url:string,expires:int,inline?:string}|\WP_Error
 	 */
-	public function link( $user_id, $file_id, $version_id = 0 ) {
+	public function link( $user_id, $file_id, $version_id = 0, $inline = false, $ttl = null ) {
 		$file = Files::get( $file_id );
 		if ( ! $file || ! self::can_read( $user_id, $file ) ) {
 			return new \WP_Error( 'blkrm_not_found', __( 'File not found.', 'blkrm-portal' ), array( 'status' => 404 ) );
@@ -84,11 +86,17 @@ final class DownloadService {
 		if ( ! $version || (int) $version->file_id !== (int) $file->id ) {
 			return new \WP_Error( 'blkrm_not_found', __( 'File version not found.', 'blkrm-portal' ), array( 'status' => 404 ) );
 		}
-		$signed = SignedUrl::create( $version_id, $user_id );
-		return array(
-			'url'     => Router::url( 'download/' . $signed['token'] ),
+		$signed = SignedUrl::create( $version_id, $user_id, $ttl );
+		$url    = Router::url( 'download/' . $signed['token'] );
+		$kind   = $inline ? Files::preview_kind( $version->mime, $file->name ) : null;
+		$out    = array(
+			'url'     => $kind ? add_query_arg( 'inline', '1', $url ) : $url,
 			'expires' => $signed['expires'],
 		);
+		if ( $kind ) {
+			$out['inline'] = $kind;
+		}
+		return $out;
 	}
 
 	/**
@@ -190,10 +198,15 @@ final class DownloadService {
 		status_header( null === $range ? 200 : 206 );
 		nocache_headers();
 		header( 'Cache-Control: private, no-store, max-age=0' );
+		// Shown in the portal's viewer: only types the browser displays safely.
+		$kind = ! empty( $_GET['inline'] ) ? Files::preview_kind( $version->mime, $file->name ) : null; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		header( 'Content-Type: ' . ( $version->mime ? $version->mime : 'application/octet-stream' ) );
-		header( 'Content-Disposition: ' . self::disposition( $file->name ) );
+		header( 'Content-Disposition: ' . self::disposition( $file->name, (bool) $kind ) );
 		header( 'X-Content-Type-Options: nosniff' );
-		header( "Content-Security-Policy: default-src 'none'; sandbox" );
+		if ( 'pdf' !== $kind ) {
+			// Browsers' PDF viewers don't run in a sandbox; PDFs can't run page script anyway.
+			header( "Content-Security-Policy: default-src 'none'; sandbox" );
+		}
 		header( 'Accept-Ranges: bytes' );
 		header( 'Content-Length: ' . ( $size > 0 ? $end - $start + 1 : 0 ) );
 		if ( null !== $range ) {
@@ -202,14 +215,17 @@ final class DownloadService {
 
 		if ( 0 === $start ) {
 			AuditLog::record(
-				'file_downloaded',
+				$kind ? 'file_viewed' : 'file_downloaded',
 				array(
 					'user_id'     => $claims['user_id'],
 					'org_id'      => (int) $file->org_id,
 					'project_id'  => (int) $file->project_id,
 					'object_type' => 'file',
 					'object_id'   => (int) $file->id,
-					'details'     => array( 'version' => (int) $version->version ),
+					'details'     => array(
+						'name'    => $file->name,
+						'version' => (int) $version->version,
+					),
 				)
 			);
 		}
@@ -243,12 +259,13 @@ final class DownloadService {
 	/**
 	 * Content-Disposition with ASCII fallback + UTF-8 filename.
 	 *
-	 * @param string $name File name.
+	 * @param string $name   File name.
+	 * @param bool   $inline Show in the browser instead of saving.
 	 * @return string
 	 */
-	public static function disposition( $name ) {
+	public static function disposition( $name, $inline = false ) {
 		$ascii = preg_replace( '/[^A-Za-z0-9._ -]/', '_', $name );
-		return sprintf( 'attachment; filename="%s"; filename*=UTF-8\'\'%s', $ascii, rawurlencode( $name ) );
+		return sprintf( '%s; filename="%s"; filename*=UTF-8\'\'%s', $inline ? 'inline' : 'attachment', $ascii, rawurlencode( $name ) );
 	}
 
 	/**

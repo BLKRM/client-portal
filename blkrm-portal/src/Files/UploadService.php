@@ -105,7 +105,7 @@ final class UploadService {
 	 * Start an upload session.
 	 *
 	 * @param int   $user_id User ID.
-	 * @param array $args    project_id | request_id | resource_id, name, size, folder, file_id (new version).
+	 * @param array $args    project_id | request_id | resource_id | library_org_id, name, size, folder, file_id (new version).
 	 * @return array|\WP_Error
 	 */
 	public function start( $user_id, array $args ) {
@@ -113,7 +113,8 @@ final class UploadService {
 		$project_id  = absint( $args['project_id'] ?? 0 );
 		$request_id  = $project_id ? 0 : absint( $args['request_id'] ?? 0 );
 		$resource_id = $project_id || $request_id ? 0 : absint( $args['resource_id'] ?? 0 );
-		$org_id      = self::target_org( $user_id, $project_id, $request_id, $resource_id );
+		$library_org = $project_id || $request_id || $resource_id ? 0 : absint( $args['library_org_id'] ?? 0 );
+		$org_id      = self::target_org( $user_id, $project_id, $request_id, $resource_id, $library_org );
 		if ( is_wp_error( $org_id ) ) {
 			return $org_id;
 		}
@@ -139,8 +140,11 @@ final class UploadService {
 
 		$file_id = absint( $args['file_id'] ?? 0 );
 		if ( $file_id ) {
-			$file = $project_id ? Files::get( $file_id ) : null;
-			if ( ! $file || (int) $file->project_id !== $project_id ) {
+			// A new version goes to the same project, or the same Brand Library.
+			$file = ( $project_id || $library_org ) ? Files::get( $file_id ) : null;
+			$same = $file && (int) $file->project_id === $project_id && (int) $file->org_id === (int) $org_id
+				&& ( $project_id || Files::in_library( $file ) );
+			if ( ! $same ) {
 				return new \WP_Error( 'blkrm_file_missing', __( 'File not found.', 'blkrm-portal' ), array( 'status' => 404 ) );
 			}
 		}
@@ -163,7 +167,7 @@ final class UploadService {
 				'request_id'   => $request_id,
 				'resource_id'  => $resource_id,
 				'file_id'      => $file_id,
-				'folder'       => sanitize_text_field( (string) ( $args['folder'] ?? '' ) ),
+				'folder'       => Files::clean_folder( sanitize_text_field( (string) ( $args['folder'] ?? '' ) ) ),
 				'name'         => $type['name'],
 				'size'         => $size,
 				'mime'         => $type['mime'],
@@ -419,7 +423,8 @@ final class UploadService {
 			return new \WP_Error( 'blkrm_upload_expired', __( 'This upload expired. Please start it again.', 'blkrm-portal' ), array( 'status' => 410 ) );
 		}
 		// Access may have been revoked since the upload started.
-		$ok = self::target_org( $user_id, (int) $row->project_id, (int) $row->request_id, (int) $row->resource_id );
+		$lib = ( (int) $row->project_id || (int) $row->request_id || (int) $row->resource_id ) ? 0 : (int) $row->org_id;
+		$ok  = self::target_org( $user_id, (int) $row->project_id, (int) $row->request_id, (int) $row->resource_id, $lib );
 		if ( is_wp_error( $ok ) ) {
 			return $ok;
 		}
@@ -434,9 +439,10 @@ final class UploadService {
 	 * @param int $project_id  Project.
 	 * @param int $request_id  Request.
 	 * @param int $resource_id Resource.
+	 * @param int $library_org Org whose Brand Library receives the file.
 	 * @return int|\WP_Error Org ID (0 for a resource for every client).
 	 */
-	private static function target_org( $user_id, $project_id, $request_id, $resource_id ) {
+	private static function target_org( $user_id, $project_id, $request_id, $resource_id, $library_org = 0 ) {
 		if ( $project_id ) {
 			$project = Projects::get( $project_id );
 			if ( $project && Access::can_upload_to_project( $user_id, $project_id ) ) {
@@ -451,6 +457,11 @@ final class UploadService {
 			$resource = Resources::get( $resource_id );
 			if ( $resource && Access::is_staff( $user_id ) ) {
 				return (int) $resource->org_id;
+			}
+		} elseif ( $library_org ) {
+			// Both BLKRM and the client's team add to the Brand Library.
+			if ( Orgs::get( $library_org ) && Access::can_view_org( $user_id, $library_org ) ) {
+				return (int) $library_org;
 			}
 		}
 		return new \WP_Error( 'blkrm_forbidden', __( 'You can\'t upload here.', 'blkrm-portal' ), array( 'status' => 403 ) );

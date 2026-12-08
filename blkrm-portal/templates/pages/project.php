@@ -391,53 +391,24 @@ $decide = static function ( $a ) use ( $is_staff ) {
 	</section>
 
 	<?php /* ---------- Files ---------- */ ?>
-	<section class="tabs__panel" role="tabpanel" id="panel-files" aria-labelledby="tab-files">
+	<section class="tabs__panel stack-sm" role="tabpanel" id="panel-files" aria-labelledby="tab-files">
 		<div class="panel">
 			<div class="panel__head">
 				<h2 class="title"><?php esc_html_e( 'Files', 'blkrm-portal' ); ?><span class="dot">.</span></h2>
 				<span class="muted small"><?php echo Pages::icon( 'lock', 14 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php echo esc_html( sprintf( /* translators: %d: hours */ __( 'Encrypted · download links last %d hours', 'blkrm-portal' ), (int) ( \BLKRM\Portal\Files\SignedUrl::default_ttl() / 3600 ) ) ); ?></span>
 			</div>
 
-			<div class="uploader" data-blkrm-uploader data-project-id="<?php echo (int) $pid; ?>">
-				<label class="dropzone">
-					<input type="file" multiple class="sr-only" data-blkrm-file-input>
-					<?php echo Pages::icon( 'upload', 28 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-					<span class="dropzone__title"><?php esc_html_e( 'Drop files here, or browse', 'blkrm-portal' ); ?></span>
-					<span class="muted small">
-						<?php
-						printf(
-							/* translators: %s: max upload size */
-							esc_html__( 'Up to %s per file · PDF, AI, PSD, INDD, TIFF, ZIP + more · uploads resume if your connection drops', 'blkrm-portal' ),
-							esc_html( size_format( \BLKRM\Portal\Files\UploadService::max_file_bytes() ) )
-						);
-						?>
-					</span>
-				</label>
-				<ul class="uploads" data-blkrm-upload-list aria-live="polite"></ul>
-			</div>
-
-			<?php if ( ! $ctx['files'] ) : ?>
-				<p class="empty"><?php esc_html_e( 'No files yet.', 'blkrm-portal' ); ?></p>
-			<?php else : ?>
-				<ul class="files">
-					<?php foreach ( $ctx['files'] as $f ) : ?>
-						<?php $ext = strtoupper( (string) pathinfo( $f->name, PATHINFO_EXTENSION ) ); ?>
-						<li class="file">
-							<span class="file__ext" aria-hidden="true"><?php echo esc_html( substr( $ext, 0, 4 ) ); ?></span>
-							<span class="file__info">
-								<span class="file__name"><?php echo esc_html( $f->name ); ?></span>
-								<span class="muted small">
-									<?php echo esc_html( 'v' . (int) $f->version . ' · ' . size_format( (int) $f->size, 1 ) . ' · ' . $f->uploader_name . ' · ' . mysql2date( 'M j, Y', get_date_from_gmt( $f->updated_at ) ) ); ?>
-								</span>
-							</span>
-							<button type="button" class="btn btn--ghost" data-blkrm-download="<?php echo (int) $f->id; ?>">
-								<?php echo Pages::icon( 'down', 16 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php esc_html_e( 'Download', 'blkrm-portal' ); ?>
-							</button>
-						</li>
-					<?php endforeach; ?>
-				</ul>
-			<?php endif; ?>
+			<?php
+			$fv_files    = $ctx['files'];
+			$fv_id       = 'project-files';
+			$fv_is_staff = $is_staff;
+			$fv_target   = array( 'project-id' => $pid );
+			$fv_group    = 'folder';
+			$fv_empty    = __( 'No files yet.', 'blkrm-portal' );
+			include BLKRM_PORTAL_DIR . 'templates/parts/files.php';
+			?>
 		</div>
+		<p class="small muted"><?php echo Pages::icon( 'book', 14 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <?php esc_html_e( 'Logos, guidelines and fonts live in the', 'blkrm-portal' ); ?> <a class="link" href="<?php echo esc_url( add_query_arg( 'org', (int) $project->org_id, Router::url( 'files' ) ) . '#library' ); ?>"><?php esc_html_e( 'Brand Library', 'blkrm-portal' ); ?></a>.</p>
 	</section>
 
 	<?php /* ---------- Feedback (Phase 4) + Messages ---------- */ ?>
