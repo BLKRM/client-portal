@@ -4,7 +4,7 @@ A password-protected client hub for **Black Room Creative (BLKRM)**: project man
 asset management, feedback + revisions, and secure file exchange. It runs as a WordPress plugin
 on blkrm.com, and the whole experience is BLKRM-branded: clients work *inside BLKRM's tool*.
 
-_Last updated: 2026-12-07 · Status: Phases 0–2 done; Phase 3 built (0.5.0) + first feedback round (0.5.1: password reset, invites, admin ↔ portal links, look); 0.6.0 staff tools built (Choose your view, projects in the portal, Team); next 0.6.1 PDF exports_
+_Last updated: 2026-12-07 · Status: Phases 0–2 done; Phase 3 built (0.5.0) + first feedback round (0.5.1: password reset, invites, admin ↔ portal links, look); 0.6.0 staff tools built (Choose your view, projects in the portal, Team; Team is admin-only); R2 live on staging + production; next 0.6.1 PDF exports_
 
 ---
 
@@ -184,7 +184,7 @@ REST route and portal page.
 | 2. Goals + Deliverables | **Goal + audience**: "What should people do after seeing this?" + optional "Who is it for?" | Goal / intended outcome + Target audience | Goal yes, audience optional |
 | | **Deliverables + specs**: repeatable rows: *Deliverable · Size / format · Material · Qty* | Final deliverables + Specs + dimensions | At least 1 row |
 | 3. Timing, Budget + Direction | **Timeline**: target date + optional milestone rows (*label · date*) | Target date (incl. milestones) | Target date yes |
-| | **Budget**: range select (incl. "Not sure yet") | Budget | No |
+| | **Budget**: range select: Not sure yet, Under $500, $500 – $2,500, $2,500 – $5,000, $5,000 – $10,000, $10,000+ | Budget | No |
 | | **Creative direction + files**: style notes, links, and upload of references and working files (chunked uploads) | Creative direction + Reference + Working files | No |
 
 **Project types (multi-select; "Not sure yet" only on its own):**
@@ -245,7 +245,7 @@ REST route and portal page.
 | **2. Home + To-dos** ✅ built (0.4.0) | Dashboard, calendar + date box, to-dos with visibility toggle, activity feed | At-a-glance view for both sides |
 | **3. Requests + Resources** ✅ built (0.5.0) | 3-step intake form (multi-type), request queue with accept-with-edits / request changes / decline, accept → project; Resources library | Clients start projects themselves and get value between projects |
 | **3a. Staff tools** (0.6.0, built) | Create + edit projects inside the portal (shared save code with WP-admin, which stays as a fallback); Team screen in WP-admin to invite BLKRM team members (site admins only; more roles later); "Choose your view: Client / BLKRM" read-only preview for staff | Staff run projects without leaving the portal |
-| **3b. PDF exports** (0.6.1) | Download Scope + Brief, Timeline or both as a branded PDF in the proposal style: project details, Gantt timeline, milestones + to-dos table. Sample proposals received; Proxima Nova OTFs come from the design system | Clients share project docs with their stakeholders |
+| **3b. PDF exports** (0.6.1, in progress) | Download Scope + Brief, Timeline or both as a branded PDF in the proposal style: project details, Gantt timeline, milestones + to-dos table. Sample proposals received; Proxima Nova OTFs come from the design system | Clients share project docs with their stakeholders |
 | **4. Files + Feedback** | Folders, Brand Library, versions, previews, pinned comments, revision rounds, proof approvals (same history as the Scope + Brief gate, built in Phase 1) | Full asset + revision workflow |
 | **5. Hardening + Polish** | 2FA, audit viewer, notifications, Elementor widget | Production-ready |
 
@@ -278,15 +278,15 @@ Plugin: [`blkrm-portal/`](../blkrm-portal/) (see its README for install + settin
       Mockup v1 (private canvas): https://claude.ai/artifact/E7WuRPK1n29XEkKPgSHvS5
 - [x] Confirm the Project type list (multi-select; see 6.5). Shipped in plugin 0.1.3.
 - [x] Download links last 24 h by default, 48 h option (was 15 min). Shipped in plugin 0.1.3.
-- [ ] Confirm budget ranges for the request form.
+- [x] Budget ranges for the request form: Not sure yet · Under $500 · $500 – $2,500 · $2,500 – $5,000 · $5,000 – $10,000 · $10,000+ (0.6.1; older requests keep their original label).
 - [x] Phase 0 spike result: **no**. WordPress.com storage is inside the web root and served. → R2 moved to the start of Phase 1.
 - [x] Create the R2 buckets (`blkrm-portal-staging`, `blkrm-portal-production`, private, Eastern North America) and one bucket-scoped API token each; keys saved in Bitwarden.
 - [x] R2 storage built (plugin 0.2.0): adapter, connection test, per-file backend, Move files to R2.
 - [x] Projects built (plugin 0.3.0): Board / Grid, Scope + Brief gate, project tabs, Timeline, milestones, activity.
-- [ ] Review 0.3.0 on staging: set a Lead and a Scope of work on a test project, send scope + brief for approval, approve as a client user, drag the card to Design.
+- [x] Review 0.3.0 on staging: set a Lead and a Scope of work on a test project, send scope + brief for approval, approve as a client user, drag the card to Design.
 - [x] Decided: client **members** can approve scope / brief too, not only the owner (0.3.1).
-- [ ] Add the staging R2 keys to staging wp-config, test, switch, move; then production.
+- [x] Add the staging R2 keys to staging wp-config, test, switch, move; then production.
 - [x] Client login URL: `/portal/login/{client-slug}` (keeps `/portal/projects` etc. free for app routes).
 - [ ] Add the portal domain to the Adobe Fonts kit (`agr6dga`) so Proxima Nova loads.
-- [ ] Put `BLKRM_PORTAL_ENCRYPTION_KEY` in wp-config.php on production before the first upload.
+- [x] Put `BLKRM_PORTAL_ENCRYPTION_KEY` in wp-config.php on production before the first upload.
 - [ ] Later: staff roles with their own permissions. A **Project Manager** role can manage team accounts (today only site admins can), plus access by client.

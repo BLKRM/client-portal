@@ -246,7 +246,7 @@ $rq_waiting = count( array_filter( $ctx['requests'], static function ( $r ) { re
 							__( 'Goal', 'blkrm-portal' )               => $o->goal,
 							__( 'Audience', 'blkrm-portal' )           => $o->audience,
 							__( 'Target date', 'blkrm-portal' )        => $o->target_date ? Pages::date( $o->target_date ) : '',
-							__( 'Budget', 'blkrm-portal' )             => $ctx['budgets'][ $o->budget ] ?? '',
+							__( 'Budget', 'blkrm-portal' )             => $o->budget ? Requests::budget_label( $o->budget ) : '',
 							__( 'Creative direction', 'blkrm-portal' ) => $o->direction,
 						);
 						foreach ( $rq_rows as $label => $value ) :

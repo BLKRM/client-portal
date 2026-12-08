@@ -51,13 +51,30 @@ final class Requests {
 	 */
 	public static function budgets() {
 		return array(
-			''        => __( 'Not sure yet', 'blkrm-portal' ),
+			''         => __( 'Not sure yet', 'blkrm-portal' ),
+			'lt500'    => __( 'Under $500', 'blkrm-portal' ),
+			'500-2500' => __( '$500 – $2,500', 'blkrm-portal' ),
+			'2500-5k'  => __( '$2,500 – $5,000', 'blkrm-portal' ),
+			'5k-10k'   => __( '$5,000 – $10,000', 'blkrm-portal' ),
+			'10k+'     => __( '$10,000+', 'blkrm-portal' ),
+		);
+	}
+
+	/**
+	 * Label for a stored budget, including ranges offered before 0.6.1
+	 * (so older requests still read correctly).
+	 *
+	 * @param string $key Stored key.
+	 * @return string
+	 */
+	public static function budget_label( $key ) {
+		$legacy = array(
 			'lt2500'  => __( 'Under $2,500', 'blkrm-portal' ),
-			'2500-5k' => __( '$2,500 – $5,000', 'blkrm-portal' ),
-			'5k-10k'  => __( '$5,000 – $10,000', 'blkrm-portal' ),
 			'10k-25k' => __( '$10,000 – $25,000', 'blkrm-portal' ),
 			'25k+'    => __( '$25,000+', 'blkrm-portal' ),
 		);
+		$all = self::budgets() + $legacy;
+		return (string) ( $all[ (string) $key ] ?? '' );
 	}
 
 	/**
@@ -581,12 +598,11 @@ final class Requests {
 	 * @return string
 	 */
 	public static function brief_text( $r ) {
-		$budgets = self::budgets();
 		$parts   = array(
 			__( 'Overview', 'blkrm-portal' )           => $r->overview,
 			__( 'Goal', 'blkrm-portal' )               => $r->goal,
 			__( 'Audience', 'blkrm-portal' )           => $r->audience,
-			__( 'Budget', 'blkrm-portal' )             => $r->budget ? ( $budgets[ $r->budget ] ?? '' ) : '',
+			__( 'Budget', 'blkrm-portal' )             => $r->budget ? self::budget_label( $r->budget ) : '',
 			__( 'Creative direction', 'blkrm-portal' ) => $r->direction,
 		);
 		$out = array();

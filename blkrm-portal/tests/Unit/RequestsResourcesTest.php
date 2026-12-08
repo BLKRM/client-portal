@@ -62,6 +62,16 @@ final class RequestsResourcesTest extends TestCase {
 		$this->assertSame( '', $out['budget'], 'unknown budget falls back to "not sure"' );
 	}
 
+	public function test_budget_ranges() {
+		$this->assertSame(
+			array( 'Not sure yet', 'Under $500', '$500 – $2,500', '$2,500 – $5,000', '$5,000 – $10,000', '$10,000+' ),
+			array_values( Requests::budgets() )
+		);
+		$this->assertSame( '$500 – $2,500', Requests::budget_label( '500-2500' ) );
+		$this->assertSame( '$25,000+', Requests::budget_label( '25k+' ), 'older requests keep their label' );
+		$this->assertSame( '', Requests::budget_label( 'nonsense' ) );
+	}
+
 	public function test_deliverables_text() {
 		$text = Requests::deliverables_text( array( array( 'item' => 'Decal', 'size' => '48 × 72 in', 'material' => '', 'qty' => '2' ), array( 'item' => 'A-frame' ) ) );
 		$this->assertSame( "Deliverables:\n- Decal (48 × 72 in, qty 2)\n- A-frame", $text );
