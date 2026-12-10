@@ -1,7 +1,8 @@
 <?php
 /**
  * Branded portal emails: a black BLKRM header, a short message, one button.
- * Sent as HTML with a plain-text fallback line under the button.
+ * Sent as HTML with a plain-text part, from "BLKRM" (not "WordPress"), with
+ * replies going to a real BLKRM inbox. Both help keep it out of spam.
  *
  * @package BLKRM\Portal
  */
@@ -27,9 +28,55 @@ final class Mailer {
 		if ( ! is_email( $to ) ) {
 			return false;
 		}
-		$html    = self::render( $subject, $args );
-		$headers = array( 'Content-Type: text/html; charset=UTF-8' );
-		return (bool) wp_mail( $to, $subject, $html, $headers );
+		$html     = self::render( $subject, $args );
+		$text     = self::text( $args );
+		$headers  = array( 'Content-Type: text/html; charset=UTF-8' );
+		$reply_to = (string) apply_filters( 'blkrm_portal_mail_reply_to', 'help@blkrm.com' );
+		if ( is_email( $reply_to ) ) {
+			$headers[] = 'Reply-To: BLKRM <' . $reply_to . '>';
+		}
+		$name = static function () {
+			return (string) apply_filters( 'blkrm_portal_mail_from_name', 'BLKRM' );
+		};
+		$from = static function ( $address ) {
+			return defined( 'BLKRM_PORTAL_MAIL_FROM' ) && is_email( BLKRM_PORTAL_MAIL_FROM ) ? BLKRM_PORTAL_MAIL_FROM : $address;
+		};
+		$alt = static function ( $phpmailer ) use ( $text ) {
+			$phpmailer->AltBody = $text; // phpcs:ignore WordPress.NamingConventions.ValidVariableName
+		};
+		add_filter( 'wp_mail_from_name', $name, 99 );
+		add_filter( 'wp_mail_from', $from, 99 );
+		add_action( 'phpmailer_init', $alt );
+		$ok = (bool) wp_mail( $to, $subject, $html, $headers );
+		remove_filter( 'wp_mail_from_name', $name, 99 );
+		remove_filter( 'wp_mail_from', $from, 99 );
+		remove_action( 'phpmailer_init', $alt );
+		return $ok;
+	}
+
+	/**
+	 * Plain-text version of the email.
+	 *
+	 * @param array $args See send().
+	 * @return string
+	 */
+	public static function text( array $args ) {
+		$args = wp_parse_args( $args, array( 'heading' => '', 'lines' => array(), 'button' => '', 'url' => '', 'after' => array() ) );
+		$out  = array();
+		if ( '' !== $args['heading'] ) {
+			$out[] = strtoupper( $args['heading'] ) . '.';
+		}
+		foreach ( array_merge( (array) $args['lines'] ) as $line ) {
+			$out[] = $line;
+		}
+		if ( '' !== $args['url'] ) {
+			$out[] = ( '' !== $args['button'] ? $args['button'] . ': ' : '' ) . $args['url'];
+		}
+		foreach ( (array) $args['after'] as $line ) {
+			$out[] = $line;
+		}
+		$out[] = __( 'Questions? Write to help@blkrm.com', 'blkrm-portal' );
+		return implode( "\n\n", $out );
 	}
 
 	/**

@@ -110,6 +110,7 @@ final class Passwords {
 				'after'   => array(
 					/* translators: %s: email address */
 					sprintf( __( 'You’ll sign in with this email address: %s. The link works for 7 days.', 'blkrm-portal' ), $user->user_email ),
+					__( 'If this email landed in spam or junk, mark it “Not spam” so the next ones from the portal reach your inbox.', 'blkrm-portal' ),
 				),
 			)
 		);
@@ -151,6 +152,7 @@ final class Passwords {
 						/* translators: %s: email address */
 						? sprintf( __( 'You’ll sign in with this email address: %s. The link works for 7 days.', 'blkrm-portal' ), $user->user_email )
 						: __( 'Sign in with your usual email and password.', 'blkrm-portal' ),
+					__( 'If this email landed in spam or junk, mark it “Not spam” so the next ones from the portal reach your inbox.', 'blkrm-portal' ),
 				),
 			)
 		);
@@ -177,7 +179,10 @@ final class Passwords {
 				),
 				'button'  => __( 'Sign in', 'blkrm-portal' ),
 				'url'     => Router::url( 'login' ),
-				'after'   => array( __( 'Forgot your password? Use “Forgot password?” on the sign-in page.', 'blkrm-portal' ) ),
+				'after'   => array(
+					__( 'Forgot your password? Use “Forgot password?” on the sign-in page.', 'blkrm-portal' ),
+					__( 'If this email landed in spam or junk, mark it “Not spam” so the next ones from the portal reach your inbox.', 'blkrm-portal' ),
+				),
 			)
 		);
 	}

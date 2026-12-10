@@ -4,7 +4,7 @@ Tags: client portal, project management, file sharing, approvals
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.8.0
+Stable tag: 0.8.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,6 +33,11 @@ Forked from WP Agency Hub by Seth Shoultes (GPL-2.0-or-later).
 4. Add clients, people and projects.
 
 == Changelog ==
+
+= 0.8.1 =
+* Email settings: the "Email me about" bar is black, like Scope + Brief approvals.
+* Portal emails now come from "BLKRM" instead of "WordPress", replies go to help@blkrm.com, and every email includes a plain-text version. These make them less likely to land in spam.
+* Invite and "you've been added" emails ask people to mark the email "Not spam" if it landed there. After adding someone or resending an invite, the confirmation in WP-admin reminds you to tell them to check their spam or junk folder.
 
 = 0.8.0 =
 * Messages tab on every project: one conversation between the client's team and BLKRM. Enter sends, Shift+Enter adds a line. Type @ to mention someone on the project. Attach files (they upload the usual way, resumable and encrypted, and also appear in the project's Files under "Messages"). Delete your own messages (BLKRM can delete any); a deleted message's files stay in the project. The tab shows how many messages are new, with a "New messages" line where you left off, and refreshes on its own while it's open.

@@ -18,10 +18,10 @@ defined( 'ABSPATH' ) || exit;
 	</div>
 </div>
 
-<section class="panel settings">
-	<div class="panel__head">
+<section class="panel panel--approvals settings">
+	<div class="panel__head panel__head--ink">
 		<h2 class="title"><?php esc_html_e( 'Email me about', 'blkrm-portal' ); ?><span class="dot">.</span></h2>
-		<span class="muted small" data-blkrm-prefs-status aria-live="polite"></span>
+		<span class="small" data-blkrm-prefs-status aria-live="polite"></span>
 	</div>
 	<?php if ( $ctx['preview'] ) : ?>
 		<p class="empty"><?php esc_html_e( 'Email settings are personal, so they aren’t shown while you preview a client’s view.', 'blkrm-portal' ); ?></p>

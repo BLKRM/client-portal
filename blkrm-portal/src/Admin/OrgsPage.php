@@ -314,9 +314,9 @@ final class OrgsPage {
 		}
 		$text = $created
 			/* translators: 1: person, 2: email */
-			? sprintf( __( '%1$s successfully invited. We emailed %2$s a link to create their password.', 'blkrm-portal' ), $who, $user->user_email )
+			? sprintf( __( '%1$s successfully invited. We emailed %2$s a link to create their password. If it isn’t in their inbox in a few minutes, ask them to check their spam or junk folder.', 'blkrm-portal' ), $who, $user->user_email )
 			/* translators: 1: person, 2: email */
-			: sprintf( __( '%1$s successfully added. They already had a login, so we emailed %2$s to let them know.', 'blkrm-portal' ), $who, $user->user_email );
+			: sprintf( __( '%1$s successfully added. They already had a login, so we emailed %2$s to let them know. If it isn’t in their inbox in a few minutes, ask them to check their spam or junk folder.', 'blkrm-portal' ), $who, $user->user_email );
 		AdminMenu::back( self::PAGE, array_merge( $back, array( 'added' => $user->ID ) ), $text );
 	}
 
@@ -342,7 +342,7 @@ final class OrgsPage {
 			AdminMenu::back( self::PAGE, $back, __( 'The email couldn’t be sent. Check your site’s email setup (Settings + Storage → Send a test email).', 'blkrm-portal' ), 'error' );
 		}
 		/* translators: %s: email */
-		AdminMenu::back( self::PAGE, array_merge( $back, array( 'added' => $user_id ) ), sprintf( __( 'Invite sent again to %s. The new link works for 7 days.', 'blkrm-portal' ), $user->user_email ) );
+		AdminMenu::back( self::PAGE, array_merge( $back, array( 'added' => $user_id ) ), sprintf( __( 'Invite sent again to %s. The new link works for 7 days. If it isn’t in their inbox in a few minutes, ask them to check their spam or junk folder.', 'blkrm-portal' ), $user->user_email ) );
 	}
 
 	/**

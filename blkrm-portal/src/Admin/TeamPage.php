@@ -211,9 +211,9 @@ final class TeamPage {
 		}
 		$text = $created
 			/* translators: 1: person, 2: email */
-			? sprintf( __( '%1$s added to the team. We emailed %2$s a link to create their password.', 'blkrm-portal' ), $who, $user->user_email )
+			? sprintf( __( '%1$s added to the team. We emailed %2$s a link to create their password. If it isn’t in their inbox in a few minutes, ask them to check their spam or junk folder.', 'blkrm-portal' ), $who, $user->user_email )
 			/* translators: 1: person, 2: email */
-			: sprintf( __( '%1$s added to the team. They already had a login, so we emailed %2$s to let them know.', 'blkrm-portal' ), $who, $user->user_email );
+			: sprintf( __( '%1$s added to the team. They already had a login, so we emailed %2$s to let them know. If it isn’t in their inbox in a few minutes, ask them to check their spam or junk folder.', 'blkrm-portal' ), $who, $user->user_email );
 		AdminMenu::back( self::PAGE, array( 'added' => $user->ID ), $text );
 	}
 
@@ -234,9 +234,9 @@ final class TeamPage {
 		}
 		$text = $pending
 			/* translators: %s: email */
-			? sprintf( __( 'Invite sent again to %s. The new link works for 7 days.', 'blkrm-portal' ), $user->user_email )
+			? sprintf( __( 'Invite sent again to %s. The new link works for 7 days. If it isn’t in their inbox in a few minutes, ask them to check their spam or junk folder.', 'blkrm-portal' ), $user->user_email )
 			/* translators: %s: email */
-			: sprintf( __( 'Password link sent to %s.', 'blkrm-portal' ), $user->user_email );
+			: sprintf( __( 'Password link sent to %s. If it isn’t in their inbox in a few minutes, ask them to check their spam or junk folder.', 'blkrm-portal' ), $user->user_email );
 		AdminMenu::back( self::PAGE, array( 'added' => $user->ID ), $text );
 	}
 
