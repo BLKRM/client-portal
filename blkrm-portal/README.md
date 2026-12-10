@@ -20,7 +20,7 @@ requests and the Resources library are done. Proof feedback comes in Phase 4.
 | **Projects** | The six BLKRM stages: Discovery → Scope + Brief → Design → Proofing → Production / Print → Delivered. |
 | **Board / Grid** (0.3.0) | *Projects* shows a Board (one column per stage) or a Grid (sortable table); each person's choice is remembered. Filter by type, client (staff), stage (grid) and lead. Cards show the client logo, type, progress, next milestone, due date and an **Approval** flag. Staff drag cards between columns (or use *Move to*, which works by keyboard and on phones); clients see the board read-only. |
 | **Scope + Brief gate** (0.3.0) | A project can't move from Discovery or Scope + Brief to Design or later until the client has approved **both** the scope of work and the creative brief. Staff send each one for approval from the project's Overview; anyone on the client's team (owner or member) approves or requests changes (with a note), and the history shows who. Staff can record a decision on the client's behalf, which the history marks as such. Every send and decision is kept, with a copy of the text that was approved. Moving back is always allowed. A project *created* at a later stage (work already in progress) isn't gated. |
-| **Project detail** (0.3.0) | Tabs: Overview (stage, approvals, coming up) · Timeline · To-dos · Files · Feedback · Messages · Activity. Feedback lists proofs (0.7.1); Messages is a placeholder. |
+| **Project detail** (0.3.0) | Tabs: Overview (stage, approvals, coming up) · Timeline · To-dos · Files · Feedback · Messages · Activity. Feedback lists proofs (0.7.1); Messages is the project conversation (0.8.0). |
 | **Home** (0.4.0) | Greeting and stats (active projects, awaiting you, due in 14 days). Month calendar of milestones, phase starts, approvals waiting and to-do due dates, colored by project; click a day for a date box with *Open project* / *View timeline*. Side panels: Awaiting your approval, My to-dos, Recent activity. Clients see only their projects; staff see everything and can filter by client. |
 | **To-dos** (0.4.0) | Title, notes, project, assignee (BLKRM staff or someone on the client's team), due date, done. Staff manage them on the To-dos page and each project's To-dos tab. **Visible to client** is off by default for staff to-dos, so internal work never leaks (not in lists, the calendar or the activity feed); switched on, a to-do shows in the client's read-only "BLKRM is on it" list. To-dos assigned to a client are always visible and anyone on that team can tick them off. |
 | **Requests** (0.5.0) | Anyone on a client's team starts a project with a 3-step form (the project · goals + deliverables · timing, budget + direction), saved as a draft as they go, with file attachments (same encrypted, resumable uploads). Staff see a queue (opening a New request marks it Reviewing) with the full brief and files, and can **accept** (optionally editing the name, types, due date and scope; creates the project in Discovery, moves the files into a "From the request" folder and turns key dates into milestones), **request changes** (message required; the client gets *Update my request* and resending sets it to Reviewing) or **decline** (reason required). Every message is emailed to the requester and kept in the request's history; new and updated requests email `blkrm_portal_request_notify` (default: the site admin email). |
@@ -30,6 +30,7 @@ requests and the Resources library are done. Proof feedback comes in Phase 4.
 | **PDF exports** (0.6.1) | `/portal/project/{id}/pdf/?part=scope|timeline|both` returns a branded PDF (cover + Scope + Brief and/or Gantt + milestones/to-dos table) for anyone who can view the project. Built by `src/Pdf/` (a small, dependency-free PDF writer: embedded, subset Proxima Nova with kerning and searchable text; the BLKRM mark as vectors). |
 | **Files** (0.7.0) | Brand Library per client (org files with no project), folders (typed, or kept from a dropped folder), search, thumbnails, an in-portal viewer for images / PDF / video / audio, version history with notes, new versions, and restore (staff). |
 | **Feedback** (0.7.1) | `/portal/review/{file_id}/` (`?v=` for an older version): pinned comments on images and every PDF page (pdf.js, bundled in `assets/vendor/pdfjs/`), general comments, one-level replies, resolve / reopen, soft delete. Each version has its own comments. Proof rounds are rows in the approvals table (`kind = proof`, `file_id`, `version_id`, `round`); a round needs a version different from the one before. Changes requested on a proof may skip the note while pinned comments are open. |
+| **Messages + notifications** (0.8.0) | One conversation per project (`messages` table, soft delete). @mentions are stored as user IDs and kept only when the person is on the project and named in the text. Attachments are uploaded with the normal API into the project's `Messages` folder, then linked by `files.message_id` when the message is sent (same project, same uploader, within a day, not already linked). Unread counts use a per-project last-read message ID in user meta. Every audited event fires `blkrm_portal_event`; `Data\Notifier` turns it into rows in `notifications` for the right people (never the actor, only people who can see the project). The bell reads them; a 5-minute cron (`blkrm_portal_notify_digest`) emails unread ones older than 3 minutes as one digest per person, honouring their email choices (`/portal/settings/`, user meta `blkrm_portal_email_prefs`). Notifications older than 90 days are pruned. |
 | **Timeline** (0.3.0) | Gantt bars per stage with milestone diamonds and a "today" line; weekly ticks, monthly for long projects. Staff add, complete and remove milestones and edit phase dates. Moving a project forward fills in empty dates (the stage it leaves ends today, the next starts today). Progress = milestones done ÷ milestones, or the stage's place in the pipeline when there are none; Delivered = 100%. |
 | **Activity** (0.3.0) | Per-project feed from the audit log: stage moves, approvals, milestones, uploads. Downloads show to staff only. |
 | **Uploads** | Chunked (8 MB), resumable, SHA-256-checked per chunk, any order, retries with backoff. Files up to 2 GB by default. Extension allow-list for print formats; content sniffing blocks HTML/SVG/PHP/executables. |
@@ -124,6 +125,7 @@ python3 bin/build-pdf-assets.py <folder with ProximaNova-*.otf> <blkrm-condensed
 | `blkrm_portal_font_css` | Adobe kit URL | Font stylesheet ('' to disable) |
 | `blkrm_portal_request_notify` | admin email | Who is emailed about new and updated requests |
 | `blkrm_portal_forgot_limit` | 5 | Reset-link requests allowed per IP per 15 minutes |
+| `blkrm_portal_event` (action) | — | Fired for every audited event (`$action, $context`); notifications listen here |
 | `blkrm_portal_pdf_footer` | `HELLO@BLKRM.COM  \|  713-204-4334  \|  BLKRM.COM` | Contact line at the foot of PDF pages |
 
 ## REST API (`/wp-json/blkrm/v1/`)
@@ -145,6 +147,9 @@ Cookie auth plus the `wp_rest` nonce. Every route re-checks access to the specif
 - `POST /resources` · `POST /resources/<id>` · `DELETE /resources/<id>` (`kind`, `title`, `description`, `format`, `url`, `meta`, `org_id` (0 = every client), `published`; staff)
 - `POST /uploads` takes one target: `project_id`, `library_org_id` (that client's Brand Library: their team or staff), `request_id` (client, while the request is editable) or `resource_id` (staff); plus `folder` (cleaned to at most 4 levels) and `file_id` for a new version
 - `POST /me/preferences` (`theme`, `projects_view`: `board`|`grid`)
+- `GET /projects/<id>/messages?before_id=` (newest 50, oldest first, with `people` who can be mentioned; marks read) · `POST /projects/<id>/messages` (`body`, `mentions[]`, `file_ids[]`) · `DELETE /messages/<id>` (the author or staff)
+- `GET /notifications?before_id=` (newest 20 + `unread`) · `POST /notifications/<id>/read` · `POST /notifications/read` (all)
+- `GET /me/notifications` · `POST /me/notifications` (`{category: bool}` for `mentions`, `messages`, `approvals`, `comments`, `todos`, `files`, `requests`)
 
 ## Development
 
@@ -154,7 +159,8 @@ vendor/bin/phpunit
 ```
 
 `vendor/bin/phpunit` runs the unit tests: crypto, storage, ranges, tokens, file types, R2 signing,
-the Scope + Brief gate, progress, the Timeline layout and the PDF writer (fonts, wrapping, text blocks).
+the Scope + Brief gate, progress, the Timeline layout, the PDF writer (fonts, wrapping, text blocks),
+feedback threads, and message + notification helpers (mentions, email choices).
 `tests/smoke/` holds the end-to-end test against a real WordPress site; see its README.
 
 Code layout: `src/` (namespaced `BLKRM\Portal\`, PSR-4, no Composer needed at

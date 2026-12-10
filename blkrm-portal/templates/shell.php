@@ -72,7 +72,26 @@ $org_name = $ctx['org'] ? $ctx['org']->name : '';
 					<span class="only-light"><?php echo Pages::icon( 'moon' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
 					<span class="only-dark"><?php echo Pages::icon( 'sun' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
 				</button>
-				<span class="avatar" role="img" aria-label="<?php echo esc_attr( $ctx['user']->display_name ); ?>"><?php echo esc_html( $ctx['initials'] ); ?></span>
+				<?php if ( ! $ctx['preview'] ) : ?>
+					<div class="bell" data-blkrm-bell>
+						<button type="button" class="icon-btn bell__btn" aria-expanded="false" aria-controls="bell-panel" data-blkrm-bell-btn>
+							<?php echo Pages::icon( 'bell' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+							<span class="sr-only"><?php esc_html_e( 'Notifications', 'blkrm-portal' ); ?></span>
+							<span class="bell__n" data-blkrm-bell-n<?php echo $ctx['notes_unread'] ? '' : ' hidden'; ?>><?php echo (int) min( 99, $ctx['notes_unread'] ); ?><span class="sr-only"> <?php esc_html_e( 'unread', 'blkrm-portal' ); ?></span></span>
+						</button>
+						<div class="bell__panel" id="bell-panel" role="region" aria-label="<?php esc_attr_e( 'Notifications', 'blkrm-portal' ); ?>" hidden>
+							<div class="bell__head">
+								<span class="bell__title"><?php esc_html_e( 'Notifications', 'blkrm-portal' ); ?></span>
+								<button type="button" class="link small" data-blkrm-bell-all><?php esc_html_e( 'Mark all read', 'blkrm-portal' ); ?></button>
+							</div>
+							<ul class="bell__list" data-blkrm-bell-list><li class="bell__empty muted small"><?php esc_html_e( 'Loading…', 'blkrm-portal' ); ?></li></ul>
+							<div class="bell__foot">
+								<a class="link small" href="<?php echo esc_url( Router::url( 'settings' ) ); ?>"><?php esc_html_e( 'Email settings', 'blkrm-portal' ); ?></a>
+							</div>
+						</div>
+					</div>
+				<?php endif; ?>
+				<a class="avatar" href="<?php echo esc_url( Router::url( 'settings' ) ); ?>" title="<?php esc_attr_e( 'Your settings', 'blkrm-portal' ); ?>"><span aria-hidden="true"><?php echo esc_html( $ctx['initials'] ); ?></span><span class="sr-only"><?php echo esc_html( sprintf( /* translators: %s: name */ __( '%s: your settings', 'blkrm-portal' ), $ctx['user']->display_name ) ); ?></span></a>
 			</div>
 		</header>
 

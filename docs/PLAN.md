@@ -4,7 +4,7 @@ A password-protected client hub for **Black Room Creative (BLKRM)**: project man
 asset management, feedback + revisions, and secure file exchange. It runs as a WordPress plugin
 on blkrm.com, and the whole experience is BLKRM-branded: clients work *inside BLKRM's tool*.
 
-_Last updated: 2026-12-08 · Status: Phases 0–2 done; Phase 3 built (0.5.0) + first feedback round (0.5.1: password reset, invites, admin ↔ portal links, look); 0.6.0 staff tools built (Choose your view, projects in the portal, Team; Team is admin-only); 0.6.1 PDF exports built; 0.7.0 Files built (Brand Library, folders, viewer, versions); 0.7.1 Feedback built (pinned comments, proof rounds); R2 live on staging + production; next: PDF export feedback, then Phase 5_
+_Last updated: 2026-12-10 · Status: Phases 0–2 done; Phase 3 built (0.5.0) + first feedback round (0.5.1: password reset, invites, admin ↔ portal links, look); 0.6.0 staff tools built (Choose your view, projects in the portal, Team; Team is admin-only); 0.6.1 PDF exports built; 0.7.0 Files built (Brand Library, folders, viewer, versions); 0.7.1 Feedback built (pinned comments, proof rounds); 0.8.0 Messages + notifications built (project messages, bell, email digest, email settings); R2 live on staging + production; next: PDF export feedback, then the rest of Phase 5 (2FA, session timeout, audit viewer, org export/delete, Elementor widget)_
 
 ---
 
@@ -224,9 +224,10 @@ REST route and portal page.
   - full history kept, with "on behalf of" recorded for staff
   - the **Scope + Brief gate** uses this flow.
 
-### 6.8 Messages + notifications
+### 6.8 Messages + notifications (0.8.0, built)
 - Project message threads with @mentions and attachments.
 - In-app notification bell, plus email (BLKRM-branded templates) with per-user preferences.
+- Built as: one conversation per project; attachments are project files in a "Messages" folder; every audited event feeds a notifier that picks recipients (never the actor); unread notifications are emailed as a digest every 5 minutes (3-minute grace, so things already seen aren't emailed); per-category email choices on `/portal/settings/`. Request emails keep their own immediate email, so they are bell-only in the digest.
 
 ### 6.9 Security hardening
 - Login rate limiting and lockout; optional TOTP 2FA (required for staff).
@@ -247,8 +248,9 @@ REST route and portal page.
 | **3a. Staff tools** (0.6.0, built) | Create + edit projects inside the portal (shared save code with WP-admin, which stays as a fallback); Team screen in WP-admin to invite BLKRM team members (site admins only; more roles later); "Choose your view: Client / BLKRM" read-only preview for staff | Staff run projects without leaving the portal |
 | **3b. PDF exports** (0.6.1, done) | Download Scope + Brief, Timeline or both as a branded PDF in the proposal style: project overview cover, scope + brief with approval status, Gantt timeline, milestones + to-dos table. Proxima Nova embedded from the design system's OTFs | Clients share project docs with their stakeholders |
 | **4a. Files** (0.7.0, built) | Folders, Brand Library, versions (notes, restore), in-portal previews for images / PDF / video / audio. Server-made thumbnails for print PDFs and TIFFs wait on the host's image tools (Imagick) | Clients and BLKRM share assets in one place |
-| **4b. Feedback** (0.7.1, built) | Pinned comments on images and PDF pages (pdf.js), threads with replies + resolve, revision rounds (R1, R2… tied to file versions), proof approvals (same approvals table + history as the Scope + Brief gate). Later: email notifications for new comments and proofs (Phase 5), timestamp comments on video | Full revision workflow |
-| **5. Hardening + Polish** | 2FA, audit viewer, notifications, Elementor widget | Production-ready |
+| **4b. Feedback** (0.7.1, built) | Pinned comments on images and PDF pages (pdf.js), threads with replies + resolve, revision rounds (R1, R2… tied to file versions), proof approvals (same approvals table + history as the Scope + Brief gate). Later: timestamp comments on video (comment and proof notifications came in 0.8.0) | Full revision workflow |
+| **5a. Messages + notifications** (0.8.0, built) | Project messages with @mentions and attachments; notification bell; email digest with per-category settings | Clients and BLKRM talk in the portal, and nobody misses an update |
+| **5. Hardening + Polish** | 2FA, session timeout, audit viewer, org export/delete, Elementor widget | Production-ready |
 
 Each phase ships to WordPress.com staging for review before production.
 

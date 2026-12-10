@@ -13,6 +13,8 @@ use BLKRM\Portal\Install\Migrator;
 use BLKRM\Portal\Portal\Router;
 use BLKRM\Portal\Rest\FeedbackEndpoints;
 use BLKRM\Portal\Rest\FileEndpoints;
+use BLKRM\Portal\Rest\MessageEndpoints;
+use BLKRM\Portal\Rest\NotificationEndpoints;
 use BLKRM\Portal\Rest\PreferenceEndpoints;
 use BLKRM\Portal\Rest\ProjectEndpoints;
 use BLKRM\Portal\Rest\RequestEndpoints;
@@ -81,6 +83,9 @@ final class Plugin {
 		( new TodoEndpoints() )->register();
 		( new RequestEndpoints() )->register();
 		( new ResourceEndpoints() )->register();
+		( new MessageEndpoints() )->register();
+		( new NotificationEndpoints() )->register();
+		\BLKRM\Portal\Data\Notifier::register();
 
 		if ( is_admin() ) {
 			( new AdminMenu() )->register();

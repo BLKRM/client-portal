@@ -4,7 +4,7 @@ Tags: client portal, project management, file sharing, approvals
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.7.1
+Stable tag: 0.8.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,6 +33,12 @@ Forked from WP Agency Hub by Seth Shoultes (GPL-2.0-or-later).
 4. Add clients, people and projects.
 
 == Changelog ==
+
+= 0.8.0 =
+* Messages tab on every project: one conversation between the client's team and BLKRM. Enter sends, Shift+Enter adds a line. Type @ to mention someone on the project. Attach files (they upload the usual way, resumable and encrypted, and also appear in the project's Files under "Messages"). Delete your own messages (BLKRM can delete any); a deleted message's files stay in the project. The tab shows how many messages are new, with a "New messages" line where you left off, and refreshes on its own while it's open.
+* Notification bell at the top of every page: approvals and proofs waiting or decided, new comments and replies on proofs, messages and @mentions, to-dos assigned to you, project requests, and files a client uploads. Click one to go straight there; opening a page also clears the notifications that point to it. Mark all read in one click.
+* Email: unread notifications are emailed a few minutes after they happen, grouped into one BLKRM-branded email, and skipped if you've already seen them in the portal. Choose which kinds you get on the new Email settings page (the link under the bell, or click your initials). Project request emails are sent as before.
+* Who hears about what: the client's team about approvals and proofs sent to them; the project lead (or all of BLKRM when there's no lead) about decisions, client comments and client uploads; everyone already in a comment thread about replies; everyone on the project about messages. You're never notified about your own actions, and nothing is sent while staff preview a client's view.
 
 = 0.7.1 =
 * Feedback tab on every project: lists the project's images and PDFs with their latest round (R1, R2…), its status and the number of open comments. Clients see the files that were sent for review or have comments.

@@ -145,7 +145,7 @@ $decide = static function ( $a ) use ( $is_staff ) {
 <div class="tabs" data-blkrm-tabs>
 	<div class="tabs__list" role="tablist" aria-label="<?php esc_attr_e( 'Project sections', 'blkrm-portal' ); ?>">
 		<?php foreach ( $tabs as $tk => $tl_label ) : ?>
-			<a class="tabs__tab" role="tab" id="tab-<?php echo esc_attr( $tk ); ?>" href="#<?php echo esc_attr( $tk ); ?>" aria-controls="panel-<?php echo esc_attr( $tk ); ?>" aria-selected="<?php echo 'overview' === $tk ? 'true' : 'false'; ?>"<?php echo 'overview' === $tk ? '' : ' tabindex="-1"'; ?>><?php echo esc_html( $tl_label ); ?><?php echo 'files' === $tk && $ctx['files'] ? ' <span class="tabs__n">' . count( $ctx['files'] ) . '</span>' : ''; ?><?php echo 'todos' === $tk && $open_todos ? ' <span class="tabs__n">' . (int) $open_todos . '</span>' : ''; ?><?php echo 'feedback' === $tk && $proof_wait ? ' <span class="tabs__n tabs__n--wait">' . (int) $proof_wait . '</span>' : ''; ?></a>
+			<a class="tabs__tab" role="tab" id="tab-<?php echo esc_attr( $tk ); ?>" href="#<?php echo esc_attr( $tk ); ?>" aria-controls="panel-<?php echo esc_attr( $tk ); ?>" aria-selected="<?php echo 'overview' === $tk ? 'true' : 'false'; ?>"<?php echo 'overview' === $tk ? '' : ' tabindex="-1"'; ?>><?php echo esc_html( $tl_label ); ?><?php echo 'files' === $tk && $ctx['files'] ? ' <span class="tabs__n">' . count( $ctx['files'] ) . '</span>' : ''; ?><?php echo 'todos' === $tk && $open_todos ? ' <span class="tabs__n">' . (int) $open_todos . '</span>' : ''; ?><?php echo 'feedback' === $tk && $proof_wait ? ' <span class="tabs__n tabs__n--wait">' . (int) $proof_wait . '</span>' : ''; ?><?php echo 'messages' === $tk && $ctx['msg_unread'] ? ' <span class="tabs__n tabs__n--wait" data-blkrm-msg-badge>' . (int) $ctx['msg_unread'] . '<span class="sr-only"> ' . esc_html__( 'unread', 'blkrm-portal' ) . '</span></span>' : ''; ?></a>
 		<?php endforeach; ?>
 	</div>
 
@@ -467,7 +467,34 @@ $decide = static function ( $a ) use ( $is_staff ) {
 		</div>
 	</section>
 	<section class="tabs__panel" role="tabpanel" id="panel-messages" aria-labelledby="tab-messages">
-		<div class="panel panel--pad"><p class="muted"><?php esc_html_e( 'Project messages arrive in a later update.', 'blkrm-portal' ); ?></p></div>
+		<div class="panel chat" data-blkrm-messages="<?php echo (int) $project->id; ?>" data-me="<?php echo (int) $ctx['user']->ID; ?>">
+			<div class="chat__scroll" data-blkrm-chat-scroll>
+				<button type="button" class="btn btn--ghost btn--sm chat__more" data-blkrm-chat-more hidden><?php esc_html_e( 'Load earlier messages', 'blkrm-portal' ); ?></button>
+				<ol class="chat__list" data-blkrm-chat-list aria-live="polite" aria-label="<?php esc_attr_e( 'Messages', 'blkrm-portal' ); ?>"></ol>
+				<p class="empty chat__empty" data-blkrm-chat-empty hidden><?php echo $ctx['is_staff'] ? esc_html__( 'No messages yet. Start the conversation with the client’s team.', 'blkrm-portal' ) : esc_html__( 'No messages yet. Ask BLKRM anything about this project here.', 'blkrm-portal' ); ?></p>
+			</div>
+			<?php if ( $ctx['preview'] ) : ?>
+				<p class="chat__note muted small"><?php esc_html_e( 'Sending is off while you preview the client’s view.', 'blkrm-portal' ); ?></p>
+			<?php else : ?>
+				<form class="chat__compose" data-blkrm-chat-form>
+					<label class="sr-only" for="chat-body"><?php esc_html_e( 'Message', 'blkrm-portal' ); ?></label>
+					<div class="chat__field">
+						<textarea id="chat-body" rows="2" maxlength="5000" placeholder="<?php esc_attr_e( 'Write a message. Type @ to mention someone.', 'blkrm-portal' ); ?>" data-blkrm-chat-body></textarea>
+						<ul class="chat__mention" role="listbox" aria-label="<?php esc_attr_e( 'People', 'blkrm-portal' ); ?>" data-blkrm-chat-mention hidden></ul>
+					</div>
+					<ul class="uploads chat__files" data-blkrm-chat-files></ul>
+					<div class="chat__bar">
+						<label class="btn btn--ghost btn--sm chat__attach">
+							<?php echo Pages::icon( 'clip', 16 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+							<span><?php esc_html_e( 'Attach', 'blkrm-portal' ); ?></span>
+							<input type="file" multiple class="sr-only" data-blkrm-chat-input>
+						</label>
+						<span class="muted small chat__hint"><?php esc_html_e( 'Enter to send · Shift+Enter for a new line', 'blkrm-portal' ); ?></span>
+						<button type="submit" class="btn btn--accent btn--sm" data-blkrm-chat-send><?php echo Pages::icon( 'send', 16 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <span><?php esc_html_e( 'Send', 'blkrm-portal' ); ?></span></button>
+					</div>
+				</form>
+			<?php endif; ?>
+		</div>
 	</section>
 
 	<?php /* ---------- Activity ---------- */ ?>

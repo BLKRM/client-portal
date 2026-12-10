@@ -14,7 +14,9 @@ use BLKRM\Portal\Data\Approvals;
 use BLKRM\Portal\Data\Calendar;
 use BLKRM\Portal\Data\Comments;
 use BLKRM\Portal\Data\Files;
+use BLKRM\Portal\Data\Messages;
 use BLKRM\Portal\Data\Milestones;
+use BLKRM\Portal\Data\Notifications;
 use BLKRM\Portal\Data\Phases;
 use BLKRM\Portal\Data\Timeline;
 use BLKRM\Portal\Data\Orgs;
@@ -60,6 +62,7 @@ final class Pages {
 			'logout'   => Router::logout_url(),
 			'initials' => self::initials( $user->display_name ),
 		);
+		$ctx['notes_unread'] = $ctx['preview'] ? 0 : Notifications::unread_count( $user_id );
 
 		switch ( $route ) {
 			case 'home':
@@ -105,7 +108,10 @@ final class Pages {
 				$ctx['progress']    = Projects::progress( $project->stage, $done, count( $ctx['milestones'] ) );
 				$lead               = $project->lead_user_id ? get_userdata( (int) $project->lead_user_id ) : null;
 				$ctx['lead']        = $lead ? $lead->display_name : '';
+				$ctx['msg_unread']  = Messages::unread( $user_id, $pid );
+				$ctx['scripts']     = array( 'messages.js' );
 				$template           = 'project';
+				self::seen( $ctx, 'project/' . $pid );
 				$ctx['route']       = 'projects';
 				break;
 
@@ -192,6 +198,14 @@ final class Pages {
 				$ctx['orgs']      = $is_staff ? Orgs::all() : array();
 				$ctx['now']       = time();
 				$template         = 'resources';
+				break;
+
+			case 'settings':
+				$ctx['title']      = __( 'Email settings', 'blkrm-portal' );
+				$ctx['categories'] = Notifications::categories();
+				$ctx['prefs']      = Notifications::prefs( $user_id );
+				$ctx['route']      = '';
+				$template          = 'settings';
 				break;
 
 			case 'resource':
@@ -474,6 +488,19 @@ final class Pages {
 	}
 
 	/**
+	 * Opening a page clears the bell items that point at it.
+	 *
+	 * @param array  $ctx  Context.
+	 * @param string $path Portal path.
+	 */
+	private static function seen( array &$ctx, $path ) {
+		if ( ! $ctx['preview'] && $ctx['notes_unread'] ) {
+			Notifications::mark_all( (int) $ctx['user']->ID, 0, $path );
+			$ctx['notes_unread'] = Notifications::unread_count( (int) $ctx['user']->ID );
+		}
+	}
+
+	/**
 	 * Review page context: one project file with its versions, proof
 	 * rounds and pinned comments (loaded by the page script).
 	 *
@@ -518,6 +545,7 @@ final class Pages {
 		$ctx['title']      = $file->name;
 		$ctx['route']      = 'projects';
 		$ctx['scripts']    = array( 'review.js' );
+		self::seen( $ctx, 'review/' . (int) $file->id );
 		$ctx['project']    = $project;
 		$ctx['file']       = $file;
 		$ctx['versions']   = $versions;
@@ -718,6 +746,9 @@ final class Pages {
 			'eye'     => '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
 			'pin'     => '<path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12Z"/><circle cx="12" cy="9" r="2.5"/>',
 			'chat'    => '<path d="M4 4h16v12H9l-5 4z"/>',
+			'bell'    => '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+			'clip'    => '<path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7"/>',
+			'send'    => '<path d="M4 12 20 4l-6 16-3-7z"/>',
 			'info'    => '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
 			'twinkle' => '<path fill="currentColor" stroke="none" d="M12 1C12.6 7.6 16.4 11.4 23 12 16.4 12.6 12.6 16.4 12 23 11.4 16.4 7.6 12.6 1 12 7.6 11.4 11.4 7.6 12 1Z"/>',
 		);

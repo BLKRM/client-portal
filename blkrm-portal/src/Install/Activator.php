@@ -36,6 +36,7 @@ final class Activator {
 	 */
 	public static function deactivate() {
 		wp_clear_scheduled_hook( Plugin::CRON_CLEANUP );
+		wp_clear_scheduled_hook( \BLKRM\Portal\Data\Notifier::CRON );
 		flush_rewrite_rules();
 	}
 }

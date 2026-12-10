@@ -16,6 +16,7 @@ require_once __DIR__ . '/src/Install/Schema.php';
 \BLKRM\Portal\Auth\Roles::uninstall();
 
 wp_clear_scheduled_hook( 'blkrm_portal_cleanup_uploads' );
+wp_clear_scheduled_hook( 'blkrm_portal_notify_digest' );
 
 foreach ( array( 'blkrm_portal_slug', 'blkrm_portal_rewrites', 'blkrm_portal_r2_test', 'blkrm_portal_r2_move_lock' ) as $option ) {
 	delete_option( $option );
@@ -38,5 +39,7 @@ if ( defined( 'BLKRM_PORTAL_DELETE_DATA' ) && true === BLKRM_PORTAL_DELETE_DATA 
 		delete_option( $option );
 	}
 	delete_metadata( 'user', 0, 'blkrm_portal_theme', '', true );
+	delete_metadata( 'user', 0, 'blkrm_portal_email_prefs', '', true );
 	delete_metadata( 'user', 0, 'blkrm_portal_projects_view', '', true );
+	$wpdb->query( "DELETE FROM {$wpdb->usermeta} WHERE meta_key LIKE 'blkrm\\_msg\\_read\\_%'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 }

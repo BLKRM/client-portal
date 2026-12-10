@@ -36,6 +36,7 @@ final class Migrator {
 			7 => array( __CLASS__, 'migrate_7' ),
 			8 => array( __CLASS__, 'migrate_8' ),
 			9 => array( __CLASS__, 'migrate_9' ),
+			10 => array( __CLASS__, 'migrate_10' ),
 		);
 	}
 
@@ -142,6 +143,15 @@ final class Migrator {
 	 * approvals (kind 'proof') that point at a file version and a round.
 	 */
 	public static function migrate_9() {
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		dbDelta( Schema::v1() );
+	}
+
+	/**
+	 * 0.8.0: project messages (attachments are project files with a
+	 * message_id) and in-app notifications with an email queue.
+	 */
+	public static function migrate_10() {
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		dbDelta( Schema::v1() );
 	}

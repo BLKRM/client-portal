@@ -43,6 +43,14 @@ final class AuditLog {
 			),
 			array( '%d', '%d', '%d', '%s', '%s', '%d', '%s', '%s', '%s' )
 		);
+
+		/**
+		 * A portal event happened (notifications listen here).
+		 *
+		 * @param string $action  Action.
+		 * @param array  $context Context, as passed in.
+		 */
+		do_action( 'blkrm_portal_event', $action, $context );
 	}
 
 	/**

@@ -33,7 +33,7 @@ final class Schema {
 	public static function tables() {
 		return array_map(
 			array( __CLASS__, 'table' ),
-			array( 'orgs', 'org_members', 'projects', 'milestones', 'files', 'file_versions', 'uploads', 'audit_log', 'phases', 'approvals', 'todos', 'requests', 'request_notes', 'resources', 'comments' )
+			array( 'orgs', 'org_members', 'projects', 'milestones', 'files', 'file_versions', 'uploads', 'audit_log', 'phases', 'approvals', 'todos', 'requests', 'request_notes', 'resources', 'comments', 'messages', 'notifications' )
 		);
 	}
 
@@ -61,6 +61,8 @@ final class Schema {
 		$req_notes   = self::table( 'request_notes' );
 		$resources   = self::table( 'resources' );
 		$comments    = self::table( 'comments' );
+		$messages    = self::table( 'messages' );
+		$notes       = self::table( 'notifications' );
 
 		return "CREATE TABLE {$orgs} (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -122,6 +124,7 @@ CREATE TABLE {$files} (
   project_id bigint(20) unsigned NOT NULL DEFAULT 0,
   request_id bigint(20) unsigned NOT NULL DEFAULT 0,
   resource_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  message_id bigint(20) unsigned NOT NULL DEFAULT 0,
   folder varchar(190) NOT NULL DEFAULT '',
   name varchar(255) NOT NULL DEFAULT '',
   current_version_id bigint(20) unsigned NOT NULL DEFAULT 0,
@@ -313,6 +316,33 @@ CREATE TABLE {$comments} (
   KEY file_version (file_id,version_id),
   KEY project_id (project_id),
   KEY parent_id (parent_id)
+) {$c};
+CREATE TABLE {$messages} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  project_id bigint(20) unsigned NOT NULL,
+  user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  body text NULL,
+  mentions varchar(255) NOT NULL DEFAULT '',
+  created_at datetime NOT NULL,
+  deleted_at datetime DEFAULT NULL,
+  PRIMARY KEY  (id),
+  KEY project_id (project_id)
+) {$c};
+CREATE TABLE {$notes} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  user_id bigint(20) unsigned NOT NULL,
+  actor_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  project_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  category varchar(20) NOT NULL DEFAULT '',
+  action varchar(60) NOT NULL DEFAULT '',
+  text varchar(255) NOT NULL DEFAULT '',
+  url varchar(500) NOT NULL DEFAULT '',
+  created_at datetime NOT NULL,
+  read_at datetime DEFAULT NULL,
+  emailed_at datetime DEFAULT NULL,
+  PRIMARY KEY  (id),
+  KEY user_read (user_id,read_at),
+  KEY emailed_at (emailed_at)
 ) {$c};";
 	}
 }
