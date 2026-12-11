@@ -378,13 +378,38 @@ final class Projects {
 	 * @return \WP_User[]
 	 */
 	public static function staff_users() {
-		return get_users(
+		$users = get_users(
 			array(
 				'capability' => \BLKRM\Portal\Auth\Roles::CAP_MANAGE,
 				'orderby'    => 'display_name',
-				'fields'     => array( 'ID', 'display_name' ),
+				'fields'     => array( 'ID', 'display_name', 'user_login' ),
 			)
 		);
+		return array_values(
+			array_filter(
+				$users,
+				static function ( $u ) {
+					return ! self::is_system_user( $u );
+				}
+			)
+		);
+	}
+
+	/**
+	 * Host-managed service accounts (e.g. WordPress.com's
+	 * "manage-system-user-…" admin) are not people: keep them out of the
+	 * portal's team lists, assignee pickers and emails. They still show
+	 * in WP Admin → Users.
+	 *
+	 * Filter: blkrm_portal_is_system_user( bool $hidden, object $user ).
+	 *
+	 * @param object $user User with user_login (WP_User or a get_users row).
+	 * @return bool
+	 */
+	public static function is_system_user( $user ) {
+		$login  = isset( $user->user_login ) ? (string) $user->user_login : '';
+		$hidden = (bool) preg_match( '/^(manage-system-user|wpcomsupport|a8c-support)/i', $login );
+		return (bool) apply_filters( 'blkrm_portal_is_system_user', $hidden, $user );
 	}
 
 	/**

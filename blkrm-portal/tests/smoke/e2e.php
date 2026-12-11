@@ -312,6 +312,22 @@ $other_t = api( $base, $sam, $snonce2, 'POST', "todos/$cli_id", array( 'status' 
 check( 404 === $other_t['code'], 'another client cannot see the to-do (404)' );
 $sh = http( $alex, 'GET', "$base/portal/?client=999999&month=2026-12" );
 check( 200 === $sh['code'] && false !== strpos( $sh['body'], 'December 2026' ), 'staff Home renders a chosen month (bad client filter ignored)' );
+// 0.8.3: snapshot, assignee / due filters, sort groups, amber "due soon", no system accounts.
+$soon = api( $base, $alex, $tnonce, 'POST', 'todos', array( 'project_id' => $p_mine, 'title' => 'E2E due today', 'assignee_id' => $alex_id, 'due_date' => gmdate( 'Y-m-d' ) ) );
+$soon_id = (int) ( $soon['json']['id'] ?? 0 );
+$sv = http( $alex, 'GET', "$base/portal/todos/" );
+check( false !== strpos( $sv['body'], 'stats--todos' ) && false !== strpos( $sv['body'], 'Past due' ), 'staff To-dos page shows the daily snapshot' );
+check( (bool) preg_match( '/E2E due today.*?class="is-soon"/s', $sv['body'] ), 'a to-do due today shows as due soon (amber)' );
+check( false === stripos( $sv['body'], 'manage-system-user' ), 'host system accounts are not offered as assignees' );
+$sw = http( $alex, 'GET', "$base/portal/todos/?who=$alex_id&due=today" );
+check( false !== strpos( $sw['body'], 'E2E due today' ) && false === strpos( $sw['body'], 'E2E internal secret' ), 'filter by assignee + due today' );
+$sn = http( $alex, 'GET', "$base/portal/todos/?who=none" );
+check( false === strpos( $sn['body'], 'E2E due today' ), 'Unassigned filter leaves out assigned to-dos' );
+$sg = http( $alex, 'GET', "$base/portal/todos/?sort=assignee" );
+check( false !== strpos( $sg['body'], 'todos__group' ), 'sort by assignee groups the list with headings' );
+$cs = http( $maya, 'GET', "$base/portal/todos/?who=$alex_id" );
+check( false !== strpos( $cs['body'], 'stats--todos' ) && false === strpos( $cs['body'], 'name="who"' ), 'clients see the snapshot, not the staff filters' );
+api( $base, $alex, $tnonce, 'DELETE', "todos/$soon_id" );
 $cdel = api( $base, $maya, $nonce, 'DELETE', "todos/$cli_id" );
 check( 403 === $cdel['code'], 'client cannot delete to-dos' );
 foreach ( array( $hid_id, $cli_id ) as $tid ) {

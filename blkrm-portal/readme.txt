@@ -4,7 +4,7 @@ Tags: client portal, project management, file sharing, approvals
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.8.2
+Stable tag: 0.8.3
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,6 +33,14 @@ Forked from WP Agency Hub by Seth Shoultes (GPL-2.0-or-later).
 4. Add clients, people and projects.
 
 == Changelog ==
+
+= 0.8.3 =
+* To-dos: a daily snapshot at the top (due today, open to-dos, past due, due in 2 days). For staff, each tile is a shortcut to that list.
+* To-dos (staff): filter by assignee (anyone on the team, Assigned to clients, Unassigned) and by due date (past due, today, next 2 days, next 7 days, no date), and sort by due date, assignee or client. Sorting by assignee or client groups the list under headings with each person's open and past-due counts.
+* To-dos due today or in the next 2 days show in dark yellow; past due stays red.
+* Host system accounts (WordPress.com's "manage-system-user") no longer appear in the portal's team lists, assignee pickers, @mentions or emails. They still show in WP-admin → Users.
+* Projects: a long project type now wraps on board cards instead of running off the edge.
+* Project pages: the Overview / Timeline / To-dos / Files / Feedback / Messages / Activity navigation is now a row of rounded buttons that turn yellow on hover; the open one is filled in.
 
 = 0.8.2 =
 * Fix: team members and clients could lose portal access ("Your account doesn't have portal access yet") after the plugin was deleted and uploaded again, because deleting it removed the BLKRM Staff and Portal Client roles and they were never added back. The roles now repair themselves on the next page load, so affected people get their access back without being re-invited. Deleting the plugin no longer removes the roles (unless BLKRM_PORTAL_DELETE_DATA is on).

@@ -126,6 +126,7 @@ python3 bin/build-pdf-assets.py <folder with ProximaNova-*.otf> <blkrm-condensed
 | `BLKRM_PORTAL_MAIL_FROM` | WordPress default | Sender address for portal emails (use an address on the site's own domain) |
 | `blkrm_portal_mail_from_name` | `BLKRM` | Sender name for portal emails |
 | `blkrm_portal_mail_reply_to` | `help@blkrm.com` | Where replies to portal emails go |
+| `blkrm_portal_is_system_user` | `true` for `manage-system-user…` logins | Hide a service account from portal team lists (`$hidden, $user`) |
 | `blkrm_portal_request_notify` | admin email | Who is emailed about new and updated requests |
 | `blkrm_portal_forgot_limit` | 5 | Reset-link requests allowed per IP per 15 minutes |
 | `blkrm_portal_event` (action) | — | Fired for every audited event (`$action, $context`); notifications listen here |

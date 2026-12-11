@@ -295,13 +295,65 @@ final class Pages {
 		}
 		$ctx['filter']   = $filter;
 		$ctx['orgs']     = $client ? array() : Orgs::all();
-		$ctx['todos']    = Todos::query(
+		$todos           = Todos::query(
 			array(
 				'org_id'    => $scope,
 				'client'    => $client,
 				'done_days' => 14,
 			)
 		);
+
+		// Staff: narrow by assignee and due window, and sort. phpcs:disable WordPress.Security.NonceVerification
+		$who  = $client ? '' : sanitize_key( wp_unslash( $_GET['who'] ?? '' ) );
+		$due  = $client ? '' : sanitize_key( wp_unslash( $_GET['due'] ?? '' ) );
+		$sort = $client ? '' : sanitize_key( wp_unslash( $_GET['sort'] ?? '' ) );
+		// phpcs:enable
+		$who  = in_array( $who, array( '', 'none', 'clients' ), true ) || ctype_digit( $who ) ? $who : '';
+		$due  = in_array( $due, array( 'late', 'today', 'soon', 'week', 'none' ), true ) ? $due : '';
+		$sort = in_array( $sort, array( 'assignee', 'client' ), true ) ? $sort : 'due';
+
+		if ( '' !== $who ) {
+			$todos = array_values(
+				array_filter(
+					$todos,
+					static function ( $t ) use ( $who ) {
+						if ( 'none' === $who ) {
+							return ! (int) $t->assignee_id;
+						}
+						if ( 'clients' === $who ) {
+							return (int) $t->for_client;
+						}
+						return (int) $t->assignee_id === (int) $who;
+					}
+				)
+			);
+		}
+
+		// The snapshot counts what this view covers (client + assignee), before the due filter.
+		// Clients: count their own team's to-dos, not what BLKRM shared.
+		$ctx['snapshot'] = Todos::snapshot(
+			$client ? array_filter( $todos, static function ( $t ) { return (int) $t->for_client; } ) : $todos
+		);
+
+		if ( '' !== $due ) {
+			$todos = array_values(
+				array_filter(
+					$todos,
+					static function ( $t ) use ( $due ) {
+						return Todos::in_window( $t, $due );
+					}
+				)
+			);
+		}
+		if ( 'due' !== $sort ) {
+			$todos = Todos::sort( $todos, $sort );
+		}
+
+		$ctx['todos']    = $todos;
+		$ctx['who']      = $who;
+		$ctx['due']      = $due;
+		$ctx['sort']     = $sort;
+		$ctx['staff']    = $client ? array() : Projects::staff_users();
 		$ctx['projects'] = $client ? array() : array_values( array_filter( Projects::list_for( $scope ), static function ( $p ) { return 'delivered' !== $p->stage; } ) );
 		return $ctx;
 	}

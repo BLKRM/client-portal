@@ -14,6 +14,8 @@
  * @var bool        $tv_project   Show the project name on each row.
  * @var object[]    $tv_projects  Projects for the add form (staff), or array().
  * @var object|null $tv_fixed     Fixed project for the add form (project tab), or null.
+ * @var string      $tv_group     Optional: 'assignee' or 'client' to head each group (staff).
+ * @var string      $tv_empty     Optional: empty-list text for staff.
  */
 
 use BLKRM\Portal\Data\Orgs;
@@ -26,13 +28,49 @@ defined( 'ABSPATH' ) || exit;
 
 $tv_today = current_time( 'Y-m-d' );
 
+$tv_group = isset( $tv_group ) ? (string) $tv_group : '';
+$tv_empty = isset( $tv_empty ) ? (string) $tv_empty : '';
+
+// Past due: red. Due today or within Todos::SOON_DAYS: amber.
 $tv_due = static function ( $todo ) use ( $tv_today ) {
 	if ( ! $todo->due_date ) {
 		return '<span class="muted">—</span>';
 	}
-	$late = Todos::OPEN === $todo->status && $todo->due_date < $tv_today;
-	return '<span class="' . ( $late ? 'is-late' : '' ) . '">' . esc_html( Pages::short_date( $todo->due_date ) ) . '</span>';
+	$urgency = Todos::urgency( $todo, $tv_today );
+	$label   = esc_html( Pages::short_date( $todo->due_date ) );
+	if ( 'late' === $urgency ) {
+		return '<span class="is-late">' . $label . '<span class="sr-only"> ' . esc_html__( '(past due)', 'blkrm-portal' ) . '</span></span>';
+	}
+	if ( 'soon' === $urgency ) {
+		$days = Todos::days_left( $todo, $tv_today );
+		$when = 0 === $days ? __( 'today', 'blkrm-portal' ) : ( 1 === $days ? __( 'tomorrow', 'blkrm-portal' ) : __( 'in 2 days', 'blkrm-portal' ) );
+		return '<span class="is-soon" title="' . esc_attr( sprintf( /* translators: %s: today / tomorrow / in 2 days */ __( 'Due %s', 'blkrm-portal' ), $when ) ) . '">' . $label . '<span class="sr-only"> ' . esc_html( sprintf( /* translators: %s: today / tomorrow / in 2 days */ __( '(due %s)', 'blkrm-portal' ), $when ) ) . '</span></span>';
+	}
+	return '<span>' . $label . '</span>';
 };
+
+// Group heading for the staff list when sorted by assignee or client.
+$tv_group_key = static function ( $todo ) use ( $tv_group ) {
+	if ( 'client' === $tv_group ) {
+		return (string) $todo->org_name;
+	}
+	return $todo->assignee_id && $todo->assignee_name ? (string) $todo->assignee_name : __( 'Unassigned', 'blkrm-portal' );
+};
+$tv_group_counts = array();
+if ( $tv_group ) {
+	foreach ( $tv_todos as $todo ) {
+		$k = $tv_group_key( $todo );
+		if ( ! isset( $tv_group_counts[ $k ] ) ) {
+			$tv_group_counts[ $k ] = array( 'open' => 0, 'late' => 0 );
+		}
+		if ( Todos::OPEN === $todo->status ) {
+			++$tv_group_counts[ $k ]['open'];
+		}
+		if ( 'late' === Todos::urgency( $todo, $tv_today ) ) {
+			++$tv_group_counts[ $k ]['late'];
+		}
+	}
+}
 
 $tv_who = static function ( $todo ) {
 	if ( ! $todo->assignee_id || ! $todo->assignee_name ) {
@@ -168,10 +206,31 @@ $tv_org_ids      = array_map( static function ( $p ) { return (int) $p->org_id; 
 		<span></span><span><?php esc_html_e( 'To-do', 'blkrm-portal' ); ?></span><span><?php esc_html_e( 'Assignee', 'blkrm-portal' ); ?></span><span><?php esc_html_e( 'Due', 'blkrm-portal' ); ?></span><span><?php esc_html_e( 'Visible to client', 'blkrm-portal' ); ?></span><span></span>
 	</div>
 	<?php if ( ! $tv_todos ) : ?>
-		<p class="empty"><?php esc_html_e( 'No to-dos yet. Add the first one below.', 'blkrm-portal' ); ?></p>
+		<p class="empty"><?php echo esc_html( $tv_empty ? $tv_empty : __( 'No to-dos yet. Add the first one below.', 'blkrm-portal' ) ); ?></p>
 	<?php else : ?>
 		<ul class="todos todos--staff">
+			<?php $tv_last = null; ?>
 			<?php foreach ( $tv_todos as $todo ) : ?>
+				<?php
+				if ( $tv_group ) :
+					$k = $tv_group_key( $todo );
+					if ( $k !== $tv_last ) :
+						$tv_last = $k;
+						$gc      = $tv_group_counts[ $k ];
+						?>
+						<li class="todos__group">
+							<span class="todos__group-name"><?php echo esc_html( $k ); ?></span>
+							<span class="todos__group-n">
+								<?php echo esc_html( sprintf( /* translators: %d: count */ _n( '%d open', '%d open', $gc['open'], 'blkrm-portal' ), $gc['open'] ) ); ?>
+								<?php if ( $gc['late'] ) : ?>
+									· <span class="is-late"><?php echo esc_html( sprintf( /* translators: %d: count */ _n( '%d past due', '%d past due', $gc['late'], 'blkrm-portal' ), $gc['late'] ) ); ?></span>
+								<?php endif; ?>
+							</span>
+						</li>
+						<?php
+					endif;
+				endif;
+				?>
 				<li class="todo<?php echo Todos::DONE === $todo->status ? ' is-done' : ''; ?>" data-todo="<?php echo (int) $todo->id; ?>">
 					<input type="checkbox" class="todo__check" data-blkrm-todo-done aria-label="<?php echo esc_attr( sprintf( /* translators: %s: to-do */ __( 'Done: %s', 'blkrm-portal' ), $todo->title ) ); ?>"<?php checked( Todos::DONE, $todo->status ); ?>>
 					<span class="todo__main">

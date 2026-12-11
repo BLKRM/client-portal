@@ -25,6 +25,9 @@ final class Todos {
 	const OPEN = 'open';
 	const DONE = 'done';
 
+	/** Open to-dos due within this many days (incl. today) show as "due soon". */
+	const SOON_DAYS = 2;
+
 	/**
 	 * Whether a client can see a to-do (pure rule).
 	 *
@@ -138,6 +141,142 @@ final class Todos {
 			$sql = $wpdb->prepare( $sql, $vals ); // phpcs:ignore
 		}
 		return (array) $wpdb->get_results( $sql ); // phpcs:ignore
+	}
+
+	/**
+	 * Days until a to-do is due (negative = late), or null with no date.
+	 *
+	 * @param object $todo  To-do row.
+	 * @param string $today Y-m-d, defaults to the site's today.
+	 * @return int|null
+	 */
+	public static function days_left( $todo, $today = '' ) {
+		if ( empty( $todo->due_date ) ) {
+			return null;
+		}
+		$today = $today ? $today : current_time( 'Y-m-d' );
+		return (int) round( ( strtotime( $todo->due_date . ' 00:00:00 UTC' ) - strtotime( $today . ' 00:00:00 UTC' ) ) / DAY_IN_SECONDS );
+	}
+
+	/**
+	 * How urgent an open to-do is: 'late' (past due), 'soon' (due today
+	 * or within the next SOON_DAYS days) or '' (later, no date, or done).
+	 *
+	 * @param object $todo  To-do row.
+	 * @param string $today Y-m-d.
+	 * @return string
+	 */
+	public static function urgency( $todo, $today = '' ) {
+		if ( self::OPEN !== $todo->status ) {
+			return '';
+		}
+		$d = self::days_left( $todo, $today );
+		if ( null === $d ) {
+			return '';
+		}
+		if ( $d < 0 ) {
+			return 'late';
+		}
+		return $d <= self::SOON_DAYS ? 'soon' : '';
+	}
+
+	/**
+	 * Whether a to-do falls in a due window of the To-dos page filter:
+	 * late, today, soon (the next SOON_DAYS days after today), week (next 7
+	 * days incl. today), none.
+	 * Every window except "none" holds open to-dos only.
+	 *
+	 * @param object $todo   To-do row.
+	 * @param string $window Window key.
+	 * @param string $today  Y-m-d.
+	 * @return bool
+	 */
+	public static function in_window( $todo, $window, $today = '' ) {
+		if ( 'none' === $window ) {
+			return empty( $todo->due_date );
+		}
+		if ( self::OPEN !== $todo->status ) {
+			return false;
+		}
+		$d = self::days_left( $todo, $today );
+		if ( null === $d ) {
+			return false;
+		}
+		switch ( $window ) {
+			case 'late':
+				return $d < 0;
+			case 'today':
+				return 0 === $d;
+			case 'soon':
+				return $d >= 1 && $d <= self::SOON_DAYS;
+			case 'week':
+				return $d >= 0 && $d <= 7;
+		}
+		return true;
+	}
+
+	/**
+	 * The To-dos page snapshot: open to-dos due today, open in total,
+	 * past due, and due soon (after today, within SOON_DAYS).
+	 *
+	 * @param object[] $todos To-do rows.
+	 * @param string   $today Y-m-d.
+	 * @return array{today:int, open:int, late:int, soon:int}
+	 */
+	public static function snapshot( array $todos, $today = '' ) {
+		$out = array(
+			'today' => 0,
+			'open'  => 0,
+			'late'  => 0,
+			'soon'  => 0,
+		);
+		foreach ( $todos as $t ) {
+			if ( self::OPEN !== $t->status ) {
+				continue;
+			}
+			++$out['open'];
+			$d = self::days_left( $t, $today );
+			if ( null === $d ) {
+				continue;
+			}
+			if ( $d < 0 ) {
+				++$out['late'];
+			} elseif ( 0 === $d ) {
+				++$out['today'];
+			} elseif ( $d <= self::SOON_DAYS ) {
+				++$out['soon'];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Sort to-dos by assignee or client, keeping open before done and the
+	 * soonest due first inside each group. Unassigned goes last.
+	 *
+	 * @param object[] $todos To-do rows (already in due order).
+	 * @param string   $by    'assignee' or 'client'.
+	 * @return object[]
+	 */
+	public static function sort( array $todos, $by ) {
+		$key = static function ( $t ) use ( $by ) {
+			if ( 'client' === $by ) {
+				return strtolower( (string) $t->org_name );
+			}
+			return $t->assignee_id && $t->assignee_name ? strtolower( (string) $t->assignee_name ) : "\u{10FFFF}";
+		};
+		$pos = array();
+		foreach ( array_values( $todos ) as $i => $t ) {
+			$pos[ spl_object_id( $t ) ] = $i;
+		}
+		usort(
+			$todos,
+			static function ( $a, $b ) use ( $key, $pos ) {
+				$c = strcmp( $key( $a ), $key( $b ) );
+				return $c ? $c : $pos[ spl_object_id( $a ) ] - $pos[ spl_object_id( $b ) ];
+			}
+		);
+		return $todos;
 	}
 
 	/**
