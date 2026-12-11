@@ -768,9 +768,12 @@ check( 404 === api( $base, $sam, $sam_nonce, 'POST', "projects/$p_mine/messages"
 check( 400 === api( $base, $maya, $nonce, 'POST', "projects/$p_mine/messages", array( 'body' => '   ' ) )['code'], 'empty messages are refused' );
 $att = $one( $maya, $nonce, array( 'project_id' => $p_mine, 'name' => 'E2E brief.png', 'folder' => 'Messages' ), $png );
 $att_id = (int) ( $att['json']['file_id'] ?? 0 );
-$m1 = api( $base, $maya, $nonce, 'POST', "projects/$p_mine/messages", array( 'body' => "Hi @$al_name, brief attached", 'mentions' => array( $al_id, 999999 ), 'file_ids' => array( $att_id ) ) );
+// Mention every BLKRM person (whoever "alex" is among them gets the bell item).
+$all_ids  = array_map( 'intval', array_column( $staff_p, 'id' ) );
+$all_tags = implode( ' ', array_map( static function ( $p ) { return '@' . $p['name']; }, $staff_p ) );
+$m1 = api( $base, $maya, $nonce, 'POST', "projects/$p_mine/messages", array( 'body' => "Hi $all_tags, brief attached", 'mentions' => array_merge( $all_ids, array( 999999 ) ), 'file_ids' => array( $att_id ) ) );
 $m1_row = end( $m1['json']['messages'] );
-check( 201 === $m1['code'] && array( $al_id ) === $m1_row['mentions'] && 1 === count( $m1_row['files'] ) && 'E2E-brief.png' === $m1_row['files'][0]['name'], 'client posts with a mention and an attachment' );
+check( 201 === $m1['code'] && $all_ids === $m1_row['mentions'] && 1 === count( $m1_row['files'] ) && 'E2E-brief.png' === $m1_row['files'][0]['name'], 'client posts with a mention and an attachment' );
 $m1_id = (int) $m1['json']['id'];
 check( 400 === api( $base, $maya, $nonce, 'POST', "projects/$p_mine/messages", array( 'body' => 'again', 'file_ids' => array( $att_id ) ) )['code'], 'an attachment belongs to one message' );
 $att2 = $one( $maya, $nonce, array( 'project_id' => $p_mine, 'name' => 'E2E other.png', 'folder' => 'Messages' ), $png );

@@ -70,6 +70,7 @@ final class Plugin {
 
 		// Run pending schema / role migrations (cheap no-op when current).
 		Migrator::maybe_migrate();
+		Roles::ensure();
 
 		add_action( 'init', array( $this, 'load_textdomain' ) );
 

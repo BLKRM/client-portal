@@ -24,6 +24,7 @@ final class Activator {
 	 */
 	public static function activate() {
 		Migrator::maybe_migrate();
+		\BLKRM\Portal\Auth\Roles::install();
 		KeyProvider::ensure_key();
 		LocalPrivateAdapter::ensure_base_dir();
 

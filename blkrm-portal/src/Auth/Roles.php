@@ -63,6 +63,21 @@ final class Roles {
 	}
 
 	/**
+	 * Put the roles back if they're missing (e.g. the plugin was deleted and
+	 * uploaded again, which removes roles but keeps the database). Without
+	 * this, staff and clients would be left with no role and no access.
+	 * Cheap: reads the already-loaded roles list.
+	 */
+	public static function ensure() {
+		$staff  = get_role( self::STAFF );
+		$client = get_role( self::CLIENT );
+		$admin  = get_role( 'administrator' );
+		if ( ! $staff || ! $client || ! $staff->has_cap( self::CAP_MANAGE ) || ! $client->has_cap( self::CAP_ACCESS ) || ( $admin && ! $admin->has_cap( self::CAP_SETTINGS ) ) ) {
+			self::install();
+		}
+	}
+
+	/**
 	 * Remove roles and custom caps (uninstall).
 	 */
 	public static function uninstall() {

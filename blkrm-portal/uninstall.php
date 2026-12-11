@@ -13,7 +13,11 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 require_once __DIR__ . '/src/Auth/Roles.php';
 require_once __DIR__ . '/src/Install/Schema.php';
 
-\BLKRM\Portal\Auth\Roles::uninstall();
+// Roles stay unless data is deleted too: deleting the plugin to upload a new
+// version must not strip everyone's access.
+if ( defined( 'BLKRM_PORTAL_DELETE_DATA' ) && true === BLKRM_PORTAL_DELETE_DATA ) {
+	\BLKRM\Portal\Auth\Roles::uninstall();
+}
 
 wp_clear_scheduled_hook( 'blkrm_portal_cleanup_uploads' );
 wp_clear_scheduled_hook( 'blkrm_portal_notify_digest' );

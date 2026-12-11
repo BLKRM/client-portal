@@ -4,7 +4,7 @@ Tags: client portal, project management, file sharing, approvals
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.8.1
+Stable tag: 0.8.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,6 +33,9 @@ Forked from WP Agency Hub by Seth Shoultes (GPL-2.0-or-later).
 4. Add clients, people and projects.
 
 == Changelog ==
+
+= 0.8.2 =
+* Fix: team members and clients could lose portal access ("Your account doesn't have portal access yet") after the plugin was deleted and uploaded again, because deleting it removed the BLKRM Staff and Portal Client roles and they were never added back. The roles now repair themselves on the next page load, so affected people get their access back without being re-invited. Deleting the plugin no longer removes the roles (unless BLKRM_PORTAL_DELETE_DATA is on).
 
 = 0.8.1 =
 * Email settings: the "Email me about" bar is black, like Scope + Brief approvals.
